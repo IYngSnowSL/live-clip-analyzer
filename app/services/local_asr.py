@@ -9,21 +9,27 @@
 - VAD：exe 内置 Silero VAD（--vad_filter，阈值 0.4 可配，静音切分 500ms）
 - 热词：--hotwords 专名/梗词增强（local_hotwords 配置，空格分隔）
 - 精细化：exe 输出 JSON（词级时间戳）→ 本项目 refine_segments 卡卡式断句
-  （每行 ≤30 字符可配；无词级数据自动按字符比例兜底）
-- 加速：--batched 动态批解码（默认开）；beam_size 可配（默认 5）
-- 容错：**强制 CUDA**（默认）——失败自动重试（含显存预检等待），
-  最后一次尝试自动降级为非 batched（显存更省）；仍失败跳过缺失块；
-  可选 `local_fallback_cpu: true` 时最终回退 CPU；串行锁防止多任务同时抢单 GPU
+- 容错：强制 CUDA（默认），失败重试（含显存预检等待），最后一次降级为非 batched；
+  可选 local_fallback_cpu 回退 CPU；串行锁防止多任务同时抢单 GPU
+
+本轮修复：
+- R06：成功的块 JSON **保留**，--skip 才能只补缺失块（旧实现读后即删，重试时全部重转）
+- R07：时间偏移取 audio_manifest.json 的源媒体坐标，不累加编码后容器时长
+- R05：失败块写入覆盖率，明确报告部分完成
+- S2：转写全程持有全局 GPU 阶段锁（跨任务串行）
 """
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import shutil
 from pathlib import Path
 from types import SimpleNamespace
 
+from .coverage import build_asr_coverage
 from .ffmpeg_utils import ffprobe_duration
+from .gpu_stage import stage_scope
 
 # 句尾断句标点（中日混合）
 _PUNCT_END = "，。！？、…；：,.!?;:…～~"
@@ -33,8 +39,8 @@ _DEFAULT_BIN_CANDIDATES = [
     r"D:\AdobE\VideoCaptioner\resource\bin\Faster-Whisper-XXL\faster-whisper-xxl.exe",
 ]
 
-# 转录串行锁：单 GPU 上同时跑多个转写子进程毫无收益，串行化避免争抢显存
-_transcribe_lock = asyncio.Lock()
+_CACHE_FINGERPRINT = ".asr_fingerprint.json"
+_CACHE_VERSION = 2
 
 
 def _find_whisper_bin(cfg) -> str:
@@ -61,12 +67,7 @@ def _build_cmd(bin_path: str, model_path: str, device: str, compute: str,
                threads: int, vad_threshold: float, out_dir: str,
                batched: bool, beam_size: int, hotwords: str,
                input_dir: Path) -> list[str]:
-    """构建批量转写命令行（参数用法参考 VideoCaptioner / MAW）。
-
-    whisper-standalone-win 的 -m 接受"模型名"而非路径：
-    它会在 --model_dir 下查找 faster-whisper-<名称> 目录。
-    输入传目录即批量模式：一次加载模型转完目录内全部媒体文件。
-    """
+    """构建批量转写命令行（参数用法参考 VideoCaptioner / MAW）。"""
     model_dir = str(Path(model_path).parent)
     model_name = Path(model_path).name
     if model_name.startswith("faster-whisper-"):
@@ -76,21 +77,20 @@ def _build_cmd(bin_path: str, model_path: str, device: str, compute: str,
         "-d", device,
         "-o", out_dir,
         "--output_format", "json",
-        "--word_timestamps", "true",       # 词级时间戳 → 卡卡式精细化
+        "--word_timestamps", "true",
         "--vad_filter", "true",
         "--vad_threshold", f"{float(vad_threshold):.2f}",
-        "--vad_min_silence_duration_ms", "500",  # MAW 经验值：静音切分更细
-        # MAW 经验：长音频中一句幻觉会被跨窗上下文持续放大，关闭更稳
+        "--vad_min_silence_duration_ms", "500",
         "--condition_on_previous_text", "false",
         "--beep_off",
         "--print_progress",
     ]
     if compute and compute not in ("default", "auto"):
-        cmd += ["--compute_type", compute]  # 默认交给 exe 自行选择
+        cmd += ["--compute_type", compute]
     if device == "cpu" and int(threads) > 0:
         cmd += ["--threads", str(int(threads))]
     if batched and device == "cuda":
-        cmd += ["--batched"]               # 动态批解码：解码阶段显著提速
+        cmd += ["--batched"]
     if int(beam_size) != 5:
         cmd += ["--beam_size", str(int(beam_size))]
     if hotwords.strip():
@@ -120,7 +120,6 @@ async def _run_exe(cmd: list[str], timeout: float = 14400) -> tuple[bytes, bytes
             pass
         raise
     if proc.returncode != 0:
-        # exe 的错误信息可能打在 stdout 或 stderr，两者都要保留
         out_tail = stdout.decode("utf-8", errors="ignore")[-800:].strip()
         err_tail = stderr.decode("utf-8", errors="ignore")[-800:].strip()
         tail = (err_tail or out_tail) or "(无输出)"
@@ -169,7 +168,7 @@ def _parse_json_result(json_text: str) -> tuple[list[dict], str]:
 
 
 def _collect_results(chunk_files: list[Path], results: dict) -> None:
-    """收集本轮批量转写已产出的 JSON（解析后删除），写入 results。"""
+    """收集已产出的 JSON（**保留文件**，让 --skip 下次只补缺失块）。"""
     for fp in chunk_files:
         if fp in results:
             continue
@@ -182,22 +181,58 @@ def _collect_results(chunk_files: list[Path], results: dict) -> None:
             print(f"[local-asr] {fp.name} 语言={language or '未知'}，段落 {len(parsed)} 个")
         except Exception as exc:  # noqa: BLE001
             print(f"[local-asr] {fp.name} 输出解析失败: {exc}")
+
+
+def cache_fingerprint(cfg, manifest: dict) -> str:
+    """缓存指纹：模型/参数/版本/块清单任一变化就作废旧 JSON。"""
+    payload = {
+        "cache_version": _CACHE_VERSION,
+        "model": str(getattr(cfg.asr, "local_model_path", "") or ""),
+        "device": str(getattr(cfg.asr, "local_device", "") or ""),
+        "compute": str(getattr(cfg.asr, "local_compute_type", "") or ""),
+        "beam": int(getattr(cfg.asr, "local_beam_size", 5) or 5),
+        "batched": bool(getattr(cfg.asr, "local_batched", True)),
+        "vad": float(getattr(cfg.asr, "local_vad_threshold", 0.4) or 0.4),
+        "hotwords": str(getattr(cfg.asr, "local_hotwords", "") or ""),
+        "max_chars": int(getattr(cfg.asr, "subtitle_max_chars", 30) or 30),
+        "chunks": [[c.get("name"), c.get("src_start"), c.get("src_end")]
+                   for c in (manifest or {}).get("chunks") or []],
+    }
+    raw = json.dumps(payload, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def _prepare_cache(chunks_dir: Path, fingerprint: str) -> None:
+    """指纹变化时清掉陈旧 JSON（模型或参数换了，旧结果不可复用）。"""
+    marker = chunks_dir / _CACHE_FINGERPRINT
+    previous = ""
+    if marker.exists():
         try:
-            out_json.unlink()  # 用后即删，保持块目录干净
+            previous = str(json.loads(marker.read_text(encoding="utf-8")).get("fingerprint") or "")
+        except (OSError, ValueError):
+            previous = ""
+    if previous != fingerprint:
+        stale = list(chunks_dir.glob("chunk_*.json"))
+        for fp in stale:
+            try:
+                fp.unlink()
+            except OSError:
+                pass
+        if stale:
+            print(f"[local-asr] 缓存指纹变化，已清理 {len(stale)} 个旧转写结果")
+        try:
+            marker.write_text(json.dumps({"fingerprint": fingerprint}, ensure_ascii=False),
+                              encoding="utf-8")
         except OSError:
             pass
 
 
 async def _batch_transcribe(chunk_files: list[Path], make_cmd,
-                            variants: list, need_mb: int | None) -> dict:
-    """批量转写：按变体依次尝试，每次 --skip 只补跑缺失输出的块。
-
-    make_cmd(variant) -> 完整命令（不含 --skip）。
-    返回 {chunk_path: parsed}；缺失的块打印日志。
-    """
+                            variants: list, need_mb: int | None,
+                            task_id: str = "", gpu_serial: bool = True) -> dict:
+    """批量转写：按变体依次尝试，每次 --skip 只补跑缺失输出的块。"""
     results: dict = {}
     for attempt, variant in enumerate(variants, 1):
-        # 显存预检（CPU 变体 need_mb=None 跳过）
         if need_mb is not None:
             waited = 0
             while waited < 600:
@@ -208,11 +243,11 @@ async def _batch_transcribe(chunk_files: list[Path], make_cmd,
                       f"等待释放… 已等 {waited}s", flush=True)
                 await asyncio.sleep(15)
                 waited += 15
-        # make_cmd 已包含输入目录，这里只追加布尔开关 --skip（跳过已有输出的文件）
         cmd = make_cmd(variant) + ["--skip"]
         try:
-            async with _transcribe_lock:
-                _, _stderr = await _run_exe(cmd)
+            # 全局 GPU 阶段锁：跨任务的 ASR 串行（S2）
+            async with stage_scope("asr", task_id, enabled=gpu_serial):
+                await _run_exe(cmd)
         except RuntimeError as exc:
             print(f"[local-asr] 批量转写第 {attempt} 次失败:\n{exc}")
         _collect_results(chunk_files, results)
@@ -256,7 +291,6 @@ def _split_by_words(words, max_chars: int) -> list[dict]:
         word = (w.word or "").strip()
         if not word:
             continue
-        # 宽度限制：提前断句（除非 buf 为空，即单个词本身就超宽）
         if buf and buf_len + len(word) > max_chars:
             subs.append(_pack_words(buf))
             buf = []
@@ -311,12 +345,41 @@ def refine_segments(segments, max_chars: int = 30) -> list[dict]:
     return out
 
 
-async def transcribe_chunks_local(chunks_dir: str | Path, cfg) -> list[dict]:
-    """本地批量转录音频块目录（独立程序子进程，固定中文），返回精细化 segments。"""
+def _infer_manifest(chunks_dir: Path, files: list[Path]) -> dict:
+    """没有清单时的兜底：按探测时长累加估算坐标（可能漂移，会打印警告）。"""
+    print("[local-asr] 未找到 audio_manifest.json，回退到按块时长累加估算偏移（可能有偏差）")
+    chunks = []
+    offset = 0.0
+    for i, fp in enumerate(files):
+        dur = 0.0
+        try:
+            dur = float(asyncio.run(ffprobe_duration(fp)))
+        except Exception:  # noqa: BLE001
+            dur = 0.0
+        if dur <= 0:
+            dur = 1.0
+        chunks.append({"index": i, "name": fp.name,
+                       "src_start": round(offset, 3), "src_end": round(offset + dur, 3)})
+        offset += dur
+    return {"version": 1, "source": "", "duration": round(offset, 3),
+            "chunk_seconds": 0, "chunks": chunks, "inferred": True}
+
+
+async def transcribe_chunks_local(chunks_dir: str | Path, cfg, manifest: dict | None = None,
+                                  task_id: str = "") -> tuple[list[dict], dict]:
+    """本地批量转录音频块目录，返回 (精细化 segments, 覆盖率)。"""
     chunks_dir = Path(chunks_dir)
-    files = sorted(chunks_dir.glob("chunk_*.mp3")) or sorted(chunks_dir.glob("*.mp3"))
+    chunks = list((manifest or {}).get("chunks") or [])
+    if chunks:
+        files = [chunks_dir / str(c.get("name")) for c in chunks]
+        files = [fp for fp in files if fp.exists()]
+    else:
+        files = sorted(chunks_dir.glob("chunk_*.mp3")) or sorted(chunks_dir.glob("*.mp3"))
     if not files:
         raise FileNotFoundError(f"未找到音频块: {chunks_dir}")
+    if not chunks:
+        manifest = await asyncio.to_thread(_infer_manifest, chunks_dir, files)
+        chunks = list(manifest.get("chunks") or [])
 
     bin_path = await asyncio.to_thread(_find_whisper_bin, cfg)
     model_path = str(getattr(cfg.asr, "local_model_path", "") or "")
@@ -330,24 +393,15 @@ async def transcribe_chunks_local(chunks_dir: str | Path, cfg) -> list[dict]:
     batched = bool(getattr(cfg.asr, "local_batched", True))
     beam = int(getattr(cfg.asr, "local_beam_size", 5) or 5)
     hotwords = str(getattr(cfg.asr, "local_hotwords", "") or "").strip()
-    # 默认强制 CUDA（失败重试，不回退）；显式开启时才允许 CPU 兜底
     fallback_cpu = bool(getattr(cfg.asr, "local_fallback_cpu", False))
+    gpu_serial = bool(getattr(getattr(cfg, "inference", None), "gpu_serial", True))
 
     print(f"[local-asr] 引擎: {bin_path}（device={device}, compute={compute}, "
           f"batched={batched}, beam={beam}, 热词={hotwords or '无'}, "
-          f"回退CPU={fallback_cpu}）")
+          f"回退CPU={fallback_cpu}, GPU串行={gpu_serial}）")
 
-    # 预扫每块实际时长（时间偏移累计用）
-    durations: list[float] = []
-    for fp in files:
-        dur = float(getattr(cfg.asr, "chunk_seconds", 1800))
-        try:
-            probed = await ffprobe_duration(fp)
-            if probed > 0:
-                dur = probed
-        except Exception:
-            pass
-        durations.append(dur)
+    fingerprint = cache_fingerprint(cfg, manifest)
+    await asyncio.to_thread(_prepare_cache, chunks_dir, fingerprint)
 
     def make_cmd(dev: str, use_batched: bool) -> list[str]:
         return _build_cmd(bin_path, model_path, dev, compute, threads,
@@ -356,27 +410,33 @@ async def transcribe_chunks_local(chunks_dir: str | Path, cfg) -> list[dict]:
 
     results: dict = {}
     if device == "cuda":
-        # 前两次 batched（加速），最后一次降级非 batched（显存更省、更稳）
         variants = [True, True, False] if batched else [False] * 3
         results = await _batch_transcribe(
             files, lambda v: make_cmd("cuda", v), variants,
-            need_mb=_vram_need_mb(compute, batched))
+            need_mb=_vram_need_mb(compute, batched),
+            task_id=task_id, gpu_serial=gpu_serial)
         if len(results) < len(files) and fallback_cpu:
             print("[local-asr] CUDA 多次失败，按配置回退 CPU 补跑缺失块…")
             cpu_results = await _batch_transcribe(
-                files, lambda _v: make_cmd("cpu", False), [False], need_mb=None)
+                files, lambda _v: make_cmd("cpu", False), [False], need_mb=None,
+                task_id=task_id, gpu_serial=gpu_serial)
             for fp, parsed in cpu_results.items():
                 results.setdefault(fp, parsed)
     else:
         results = await _batch_transcribe(
-            files, lambda _v: make_cmd("cpu", False), [False], need_mb=None)
+            files, lambda _v: make_cmd("cpu", False), [False], need_mb=None,
+            task_id=task_id, gpu_serial=gpu_serial)
 
+    # 按清单顺序拼接，偏移取源媒体坐标（R07）
+    by_name = {c.get("name"): c for c in chunks}
     all_segments: list[dict] = []
-    offset = 0.0
-    for fp, dur in zip(files, durations):
+    failed: dict[str, str] = {}
+    for fp in files:
+        chunk = by_name.get(fp.name) or {}
+        offset = float(chunk.get("src_start") or 0.0)
         parsed = results.get(fp)
         if not parsed:
-            offset += dur
+            failed[fp.name] = "转写无输出（程序失败或该块为空）"
             continue
         refined = refine_segments(_to_seg_objects(parsed), max_chars)
         for s in refined:
@@ -385,9 +445,9 @@ async def transcribe_chunks_local(chunks_dir: str | Path, cfg) -> list[dict]:
                 "end": round(offset + s["end"], 2),
                 "text": s["text"],
             })
-        offset += dur
         print(f"[local-asr] {fp.name} 完成: 精细化后 {len(refined)} 句")
 
+    coverage = build_asr_coverage(chunks, failed, float(manifest.get("duration") or 0.0))
     if not all_segments:
         raise RuntimeError("本地转录结果为空，请检查模型与音频")
-    return all_segments
+    return all_segments, coverage

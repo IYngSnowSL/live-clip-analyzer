@@ -3,7 +3,15 @@
 推倒重建后（ADR-0006）的数据模型只有两张业务表：
 - tasks：分析任务
 - axles：打轴结果（唯一产物表）
-旧设计的 scenes / topic_segments / candidates 表在启动时清理。
+
+本轮新增列（可恢复状态 / 诊断，S2 + E02 + E04）：
+- tasks.duration        媒体时长（复核与导出校验的上限来源）
+- tasks.stage           当前阶段（asr / llm / export），用于展示“卡在哪一步”
+- tasks.coverage        覆盖率与失败清单（JSON）
+- tasks.config_snapshot 任务启动时的配置快照（JSON，不含密钥）
+- tasks.srt_version     字幕版本标记（重打轴后是否已刷新，R21）
+
+迁移策略：只做“缺列则加”，不删列、不改旧数据；旧库可继续使用。
 """
 from __future__ import annotations
 
@@ -44,11 +52,37 @@ CREATE TABLE IF NOT EXISTS axles (
     UNIQUE(task_id, axle_index)
 );
 
+CREATE INDEX IF NOT EXISTS idx_axles_task ON axles(task_id);
+
 -- 旧设计遗留表：推倒重建后废弃（代码不再引用），启动时清理
 DROP TABLE IF EXISTS scenes;
 DROP TABLE IF EXISTS topic_segments;
 DROP TABLE IF EXISTS candidates;
 """
+
+TASK_COLUMNS = {
+    "srt_path": "TEXT",
+    "duration": "REAL",
+    "stage": "TEXT",
+    "coverage": "TEXT",
+    "config_snapshot": "TEXT",
+    "srt_version": "TEXT",
+}
+
+AXLE_COLUMNS = {
+    "danmaku_peaks": "TEXT",
+}
+
+
+def _ensure_columns(conn: sqlite3.Connection, table: str,
+                    columns: dict[str, str]) -> list[str]:
+    existing = [r[1] for r in conn.execute(f"PRAGMA table_info({table})")]
+    added = []
+    for name, ddl in columns.items():
+        if name not in existing:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}")
+            added.append(name)
+    return added
 
 
 def init_db(db_path: str | Path) -> None:
@@ -58,13 +92,8 @@ def init_db(db_path: str | Path) -> None:
     conn = sqlite3.connect(DB_PATH)
     try:
         conn.executescript(SCHEMA)
-        # 迁移：旧库补列（v0.4.0 字幕、v0.4.2 弹幕峰值）
-        task_cols = [r[1] for r in conn.execute("PRAGMA table_info(tasks)")]
-        if "srt_path" not in task_cols:
-            conn.execute("ALTER TABLE tasks ADD COLUMN srt_path TEXT")
-        axle_cols = [r[1] for r in conn.execute("PRAGMA table_info(axles)")]
-        if "danmaku_peaks" not in axle_cols:
-            conn.execute("ALTER TABLE axles ADD COLUMN danmaku_peaks TEXT")
+        _ensure_columns(conn, "tasks", TASK_COLUMNS)
+        _ensure_columns(conn, "axles", AXLE_COLUMNS)
         conn.commit()
     finally:
         conn.close()
@@ -76,4 +105,5 @@ def get_conn() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=5000")
     return conn
