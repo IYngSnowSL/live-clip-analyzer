@@ -4,6 +4,9 @@ let currentTaskId = null;
 let currentAxles = [];
 let timer = null;
 let reportToken = 0; // 报告打开令牌：守卫快速切换任务时的异步竞态
+let danmakuSource = null; // 弹幕来源：'auto' 自动关联 / 'manual' 手动填写（R13）
+let autoDanmakuValue = ""; // 自动关联填入的值，切换视频时按来源清理
+let exportAccurateDefault = null; // 配置里的精切默认值（R14）
 
 const $ = (id) => document.getElementById(id);
 
@@ -13,6 +16,26 @@ function formatTs(seconds) {
   const m = String(Math.floor((seconds % 3600) / 60)).padStart(2, "0");
   const s = String(seconds % 60).padStart(2, "0");
   return `${h}:${m}:${s}`;
+}
+
+// R15：导出列表要显示小数秒，不能用整数化的 formatTs
+function formatTsPrecise(seconds) {
+  const value = Math.max(0, Number(seconds) || 0);
+  if (Math.abs(value - Math.round(value)) < 0.005) return formatTs(value);
+  const hundredths = Math.round((value - Math.floor(value)) * 100);
+  return formatTs(value) + "." + String(hundredths).padStart(2, "0");
+}
+
+/* ---------------- 请求归属（R12） ---------------- */
+
+// 报告级请求必须带上“发起时的任务与令牌”，响应回来时双重校验，
+// 避免快速切 A→B 时 A 的迟到响应写进 B 的界面。
+function reportScope() {
+  return { taskId: currentTaskId, token: reportToken };
+}
+
+function scopeAlive(scope) {
+  return !!scope && scope.token === reportToken && scope.taskId === currentTaskId;
 }
 
 async function api(path, options = {}) {
@@ -58,8 +81,12 @@ function escapeAttr(text) {
 
 function taskStatusBadge(task) {
   const cls = task.status || "pending";
-  const text = { pending: "等待中", running: "运行中", done: "完成", failed: "失败" }[cls] || cls;
-  return `<span class="status ${cls}">${text}</span>`;
+  const text = {
+    pending: "等待中", running: "运行中", done: "完成",
+    partial: "部分完成", failed: "失败",
+  }[cls] || cls;
+  const title = cls === "partial" ? ' title="部分失败：结果可用但不完整，详见覆盖率"' : "";
+  return `<span class="status ${cls}"${title}>${text}</span>`;
 }
 
 function renderTasks(tasks) {
@@ -149,6 +176,36 @@ function renderReport(task) {
   } else {
     srtBox.classList.add("hidden");
   }
+  renderCoverage(task.coverage);
+}
+
+// 覆盖率面板（R05）：部分失败必须说出来，不能只显示“完成”
+function renderCoverage(coverage) {
+  const box = $("coverage-box");
+  if (!box) return;
+  const stages = (coverage && coverage.stages) || {};
+  const names = ["asr", "llm"].filter((n) => stages[n] && stages[n].total);
+  if (!names.length) {
+    box.classList.add("hidden");
+    box.innerHTML = "";
+    return;
+  }
+  const partial = !!(coverage && coverage.partial);
+  const parts = names.map((n) => {
+    const s = stages[n] || {};
+    const pct = Math.round((Number(s.ratio) || 0) * 100);
+    const failed = (s.failed || []).length;
+    const label = n === "asr" ? "转写" : "内容分析";
+    const tail = failed ? ` <span class="coverage-warn">（${failed} 块失败）</span>` : "";
+    return `${label}覆盖 ${pct}%（${s.ok}/${s.total}）${tail}`;
+  });
+  const warns = (coverage && coverage.warnings) || [];
+  const warnHtml = warns.length
+    ? `<ul class="coverage-fail-list">${warns.slice(0, 6).map((w) => `<li>${escapeHtml(String(w))}</li>`).join("")}</ul>`
+    : "";
+  box.classList.toggle("ok", !partial);
+  box.classList.remove("hidden");
+  box.innerHTML = `${partial ? "⚠️ <b>部分完成</b>：" : "✅ 全量覆盖："}${parts.join("；")}${warnHtml}`;
 }
 
 function scoreClass(score) {
@@ -158,7 +215,8 @@ function scoreClass(score) {
   return "score-low";
 }
 
-function renderAxles(axles) {
+function renderAxles(axles, taskId) {
+  const tid = taskId || currentTaskId;
   const scoreFilter = Number($("score-filter").value) || 0;
   const box = $("axles-container");
   const countEl = $("score-filter-count");
@@ -192,14 +250,14 @@ function renderAxles(axles) {
     const peaks = a.danmaku_peaks || [];
     const peaksHtml = peaks.length
       ? `<div class="axle-peaks">🔥 弹幕高峰：${peaks.map((p) =>
-          `<a class="time-link" target="_blank" href="/static/preview.html?task=${currentTaskId}&t=${p.t}">${formatTs(p.t)}（${p.count}条/分）</a>`
+          `<a class="time-link" target="_blank" href="/static/preview.html?task=${tid}&t=${p.t}">${formatTs(p.t)}（${p.count}条）</a>`
         ).join("  ")}</div>`
       : "";
     const copyText = `[${formatTs(start)} - ${formatTs(end)}] ${title}`;
     return `
       <div class="axle-item ${cls}">
         <div class="head">
-          <span class="title"><a class="time-link" target="_blank" href="/static/preview.html?task=${currentTaskId}&t=${start}">[${formatTs(start)} - ${formatTs(end)}]</a> ${escapeHtml(title)}</span>
+          <span class="title"><a class="time-link" target="_blank" href="/static/preview.html?task=${tid}&t=${start}">[${formatTs(start)} - ${formatTs(end)}]</a> ${escapeHtml(title)}</span>
           <span class="badge ${cls}">${a.score ?? 0} 分 · ${duration}s${reviewed}</span>
         </div>
         <div class="meta"><b>理由：</b>${escapeHtml(a.reason || "（无）")}</div>
@@ -279,6 +337,13 @@ function initTheme() {
   updateThemeIcon();
 }
 
+// R16：粘贴表格要求单元格内不能有制表符/回车/换行，公式前缀也要处理
+function tsvCell(value) {
+  let s = String(value == null ? "" : value).replace(/[\t\r\n]+/g, " ");
+  if (/^[=+\-@]/.test(s)) s = "'" + s;
+  return s;
+}
+
 function buildAxlesTsv() {
   const rows = [["开始", "结束", "时长(秒)", "标题", "推荐理由", "评分"]];
   const sorted = [...currentAxles].sort((x, y) => (x.review_start ?? x.start) - (y.review_start ?? y.start));
@@ -289,8 +354,8 @@ function buildAxlesTsv() {
       formatTs(start),
       formatTs(end),
       String(Math.max(0, Math.round(end - start))),
-      a.review_title || a.title || "",
-      a.reason || "",
+      tsvCell(a.review_title || a.title || ""),
+      tsvCell(a.reason || ""),
       String(a.score ?? 0),
     ]);
   }
@@ -350,43 +415,48 @@ async function refreshReportData(taskId) {
   const axles = await api(`/api/tasks/${tid}/axles`);
   if (currentTaskId !== tid) return; // 已被切换到其他任务，丢弃过期数据
   currentAxles = axles;
-  renderAxles(axles);
+  renderAxles(axles, tid);
 }
 
 /* ---------------- 导出 ---------------- */
 
-function renderExportResults(files) {
+function renderExportResults(files, taskId) {
+  const tid = taskId || currentTaskId;
   const box = $("export-results");
   if (!files || !files.length) {
     box.innerHTML = `<div class="muted">暂无导出结果。</div>`;
     return;
   }
   box.innerHTML = files.map((f) => {
-    const timeText = `[${formatTs(f.start)} - ${formatTs(f.end)}]`;
+    const timeText = `[${formatTsPrecise(f.start)} - ${formatTsPrecise(f.end)}]`;
     if (f.status !== "ok") {
-      return `<div class="export-item">${timeText} ${escapeHtml(f.title)} — 失败：${escapeHtml(f.error || "未知错误")}</div>`;
+      return `<div class="export-item">${timeText} ${escapeHtml(f.title || f.filename || "")} — 失败：${escapeHtml(f.error || "未知错误")}</div>`;
     }
-    const href = `/api/tasks/${currentTaskId}/exports/${encodeURIComponent(f.filename)}`;
+    const href = `/api/tasks/${tid}/exports/${encodeURIComponent(f.filename)}`;
     return `<div class="export-item">
       ${timeText} ${escapeHtml(f.title || "")}
       <a class="btn" href="${href}" target="_blank">下载</a>
-      <a class="btn ghost" href="/static/preview.html?task=${currentTaskId}&t=${f.start}" target="_blank">预览</a>
+      <a class="btn ghost" href="/static/preview.html?task=${tid}&t=${f.start}" target="_blank">预览</a>
     </div>`;
   }).join("");
 }
 
 async function loadExportResults() {
-  if (!currentTaskId) return;
+  // R12：请求发起时锁定任务，返回时再校验，避免 A 的响应写进 B
+  const scope = reportScope();
+  if (!scope.taskId) return;
   try {
-    const files = await api(`/api/tasks/${currentTaskId}/exports`);
-    renderExportResults(files || []);
+    const files = await api(`/api/tasks/${scope.taskId}/exports`);
+    if (!scopeAlive(scope)) return;
+    renderExportResults(files || [], scope.taskId);
   } catch (err) {
     console.error("加载导出结果失败", err);
   }
 }
 
 async function exportAxleIds(axleIds, btn) {
-  if (!currentTaskId) return;
+  const scope = reportScope();
+  if (!scope.taskId) return;
   const oldText = btn ? btn.textContent : "";
   if (btn) {
     btn.disabled = true;
@@ -394,17 +464,23 @@ async function exportAxleIds(axleIds, btn) {
   }
   try {
     const payload = axleIds ? { axle_ids: axleIds } : {};
-    if ($("export-accurate").checked) payload.accurate = true;
-    const result = await api(`/api/tasks/${currentTaskId}/export`, {
+    // R14：每次导出都显式发送 true/false，不再“不传就继承全局”
+    if ($("export-accurate")) payload.accurate = $("export-accurate").checked;
+    const result = await api(`/api/tasks/${scope.taskId}/export`, {
       method: "POST",
       body: JSON.stringify(payload),
       timeoutMs: 600000, // 导出（尤其精切重编码）可能远超 45s 默认超时
     });
-    renderExportResults(result.files || []);
-    const okCount = (result.files || []).filter((f) => f.status === "ok").length;
-    $("report-status").textContent = `导出完成：成功 ${okCount} / 共 ${(result.files || []).length} 个，目录：${result.export_dir || ""}`;
+    if (!scopeAlive(scope)) return;
+    renderExportResults(result.files || [], scope.taskId);
+    const files = result.files || [];
+    const okCount = files.filter((f) => f.status === "ok").length;
+    const modeText = result.accurate ? "精切（重编码）" : "快切（无损复制）";
+    const fallbackText = files.some((f) => f.fallback) ? "；部分切片快切失败已回退重编码" : "";
+    $("report-status").textContent =
+      `导出完成（${modeText}）：成功 ${okCount} / 共 ${files.length} 个${fallbackText}，目录：${result.export_dir || ""}`;
   } catch (err) {
-    alert("导出失败：" + err.message);
+    if (scopeAlive(scope)) alert("导出失败：" + err.message);
   } finally {
     if (btn) {
       btn.disabled = false;
@@ -422,7 +498,7 @@ function startPolling(taskId, token) {
       // 报告已切换到其他任务：静默退出，不碰新任务的 timer / 状态
       if (myToken !== reportToken || currentTaskId !== taskId) return;
       $("report-status").textContent = `状态：${task.status}（${task.progress || 0}%） · ${task.message || ""}`;
-      if (task.status === "done" || task.status === "failed") {
+      if (task.status === "done" || task.status === "failed" || task.status === "partial") {
         clearInterval(timer);
         timer = null;
         await refreshReportData(taskId);
@@ -513,10 +589,12 @@ function resetSubtitleState() {
 }
 
 async function loadSubtitle() {
-  if (!currentTaskId) return;
+  const scope = reportScope();
+  if (!scope.taskId) return;
   const box = $("subtitle-content");
   try {
-    const data = await api(`/api/tasks/${currentTaskId}/subtitle`);
+    const data = await api(`/api/tasks/${scope.taskId}/subtitle`);
+    if (!scopeAlive(scope)) return; // R12：切走之后丢弃迟到响应
     $("subtitle-path").textContent = data.path;
     subtitleContentRaw = data.content || "";
     subtitleEntries = parseSrt(subtitleContentRaw);
@@ -528,6 +606,7 @@ async function loadSubtitle() {
     if (countEl) countEl.textContent = subtitleEntries.length ? `共 ${subtitleEntries.length} 句` : "";
     $("btn-copy-srt-path").disabled = false;
   } catch (err) {
+    if (!scopeAlive(scope)) return;
     box.textContent = "字幕文件尚未生成（ASR 转写完成后自动生成），错误：" + err.message;
     $("btn-copy-srt-path").disabled = true;
   }
@@ -580,16 +659,23 @@ function switchTab(name) {
 }
 
 async function confirmReaxle() {
-  const tid = reaxleTaskId || currentTaskId;
+  const scope = reportScope();
+  const tid = reaxleTaskId || scope.taskId;
+  if (!tid) return;
   const payload = {
     target_min_seconds: Number($("reaxle-min").value) || 30,
-    target_max_seconds: Number($("reaxle-max").value) || 3600,
+    target_max_seconds: Number($("reaxle-max").value) || 900,
     fine_mode: $("reaxle-fine").checked,
   };
   if (payload.target_min_seconds >= payload.target_max_seconds) {
     alert("目标最短必须小于目标最长");
     return;
   }
+  const btn = $("btn-confirm-reaxle");
+  if (btn.disabled) return; // R03：前端也防重复提交
+  btn.disabled = true;
+  const oldText = btn.textContent;
+  btn.textContent = "提交中…";
   try {
     await api(`/api/tasks/${tid}/reaxle`, {
       method: "POST",
@@ -604,7 +690,11 @@ async function confirmReaxle() {
       alert("已开始重新打轴，任务列表可查看进度");
     }
   } catch (err) {
-    alert("重新打轴失败：" + err.message);
+    const msg = String(err.message || "");
+    alert(msg.includes("409") || msg.includes("已有") ? "已有重新打轴在进行中，请稍后再试" : "重新打轴失败：" + msg);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = oldText;
   }
 }
 
@@ -638,11 +728,27 @@ function addVideoChips(paths) {
     }
   }
   renderChips();
-  // 选择视频后检查同目录同名弹幕并显示（单视频时自动填入弹幕路径）
+  syncDanmakuForVideos();
+}
+
+// R13：弹幕值要记录来源。手动填写的值不会被自动关联覆盖；
+// 自动值随视频变化更新或清空；批量多选时不把单个视频的自动值提升为整批共享值。
+function setDanmakuValue(value, source) {
+  const input = $("danmaku_path");
+  input.value = value || "";
+  danmakuSource = value ? source : null;
+  autoDanmakuValue = source === "auto" ? (value || "") : autoDanmakuValue;
+  if (!value) autoDanmakuValue = "";
+}
+
+function syncDanmakuForVideos() {
+  const hint = $("danmaku-hint");
   if (selectedVideos.length === 1) {
     checkSiblingDanmaku(selectedVideos[0].path);
-  } else {
-    $("danmaku-hint").classList.add("hidden");
+  } else if (selectedVideos.length > 1) {
+    // 多选：自动关联只对单个视频有意义，清掉自动填的值，避免整批共用同一条弹幕
+    if (danmakuSource === "auto") setDanmakuValue("", null);
+    hint.classList.add("hidden");
   }
 }
 
@@ -650,14 +756,25 @@ async function checkSiblingDanmaku(videoPath) {
   const hint = $("danmaku-hint");
   try {
     const r = await api(`/api/files/sibling-danmaku?video_path=${encodeURIComponent(videoPath)}`);
+    if (danmakuSource === "manual") {
+      // 手动选择的弹幕优先，自动关联只提示、不覆盖
+      if (r.path) {
+        hint.textContent = `ℹ️ 同目录发现弹幕 ${r.path}，但已保留你手动填写的路径`;
+        hint.classList.remove("hidden");
+      }
+      return;
+    }
     if (r.path) {
-      $("danmaku_path").value = r.path;
+      setDanmakuValue(r.path, "auto");
       hint.textContent = `✅ 已自动关联同名弹幕文件：${r.path}`;
       hint.classList.remove("hidden");
     } else {
-      if ($("danmaku_path").value) {
+      if (danmakuSource === "auto") setDanmakuValue("", null);
+      if ($("danmaku_path").value.trim()) {
         hint.textContent = "未发现同名弹幕文件（可手动填写弹幕路径）";
         hint.classList.remove("hidden");
+      } else {
+        hint.classList.add("hidden");
       }
     }
   } catch (e) {
@@ -685,10 +802,20 @@ function openFileBrowser(targetId, filter) {
   loadFileList(cur ? dirOf(cur) : "");
 }
 
+// R18：保留盘符根目录（D:\video.mp4 -> D:\）、UNC 共享与 POSIX 根
 function dirOf(path) {
-  const p = path.replace(/[\\/]+$/, "");
+  const raw = String(path || "").trim();
+  if (!raw) return "";
+  // 去掉末尾分隔符；"D:" 单独出现时补成 "D:\"
+  const p = raw.replace(/[\\/]+$/, "");
+  if (/^[a-zA-Z]:$/.test(p)) return p + "\\";
+  if (/^[\\/]{2}[^\\/]+[\\/][^\\/]+$/.test(p)) return p + "\\"; // \\server\share
   const i = Math.max(p.lastIndexOf("\\"), p.lastIndexOf("/"));
-  return i > 0 ? p.slice(0, i) : p;
+  if (i < 0) return "";
+  if (i === 0) return "/";
+  const head = p.slice(0, i);
+  if (/^[a-zA-Z]:$/.test(head)) return head + "\\"; // D:\video.mp4 -> D:\
+  return head;
 }
 
 async function loadFileList(path) {
@@ -881,22 +1008,101 @@ async function loadConfig() {
   $("cfg-local-model-path").value = cfg.local_model_path || "";
   $("cfg-subtitle-max-chars").value = cfg.subtitle_max_chars ?? 30;
   $("cfg-target-min").value = cfg.target_min_seconds ?? 30;
-  $("cfg-target-max").value = cfg.target_max_seconds ?? 3600;
+  $("cfg-target-max").value = cfg.target_max_seconds ?? 900;
   $("cfg-export-accurate").checked = !!cfg.export_accurate;
+  $("cfg-inference-mode").value = cfg.inference_mode || "strict_local";
+  $("cfg-auth-mode").value = cfg.auth_mode || "inherit";
+  $("cfg-text-concurrency").value = cfg.inference_text_concurrency ?? 1;
+  $("cfg-hard-max").value = cfg.hard_max_seconds ?? 3600;
+  $("cfg-prompt-budget").value = cfg.prompt_token_budget ?? 6000;
   const hint = $("cfg-key-hint");
   if (cfg.has_api_key) {
     hint.textContent = "✅ 已配置（显示为掩码，保留掩码则不变更）";
+    hint.classList.remove("warn");
+  } else if (cfg.inference_mode === "strict_local") {
+    hint.textContent = "ℹ️ 未配置密钥：严格本地 + 回环地址时默认不发送 Authorization（本地服务通常不需要）";
     hint.classList.remove("warn");
   } else {
     hint.textContent = "⚠️ 尚未配置 API Key，请在下方填入真实密钥后保存";
     hint.classList.add("warn");
   }
+  renderPolicyBox(cfg.policy);
+  const errors = cfg.config_errors || [];
+  const diag = $("diag-box");
+  if (diag && errors.length) {
+    diag.innerHTML = "<b style='color:#ff6b6b'>配置校验未通过（任务创建会被拒绝）：</b><br>" +
+      errors.map((e) => escapeHtml(e.field + "：" + e.message)).join("<br>");
+  }
+}
+
+// 推理边界可视化：明确每个端点“是否被允许、会不会带密钥”
+function renderPolicyBox(policy) {
+  const box = $("cfg-policy-box");
+  if (!box) return;
+  if (!policy) {
+    box.textContent = "";
+    return;
+  }
+  const head = "当前边界：" + policy.mode +
+    (policy.strict_local ? "（严格本地，只允许本机回环地址）" : "（允许任意地址）");
+  const lines = [head];
+  (policy.targets || []).forEach((t) => {
+    const ok = !!t.allowed;
+    const auth = t.send_auth ? "发送 Authorization" : "不发送 Authorization";
+    lines.push((ok ? "✅ " : "❌ ") + t.kind + ": " + t.base_url + " — " + (ok ? auth : t.detail));
+  });
+  box.innerHTML = lines.map((l) => {
+    const cls = l.startsWith("✅") ? "ok" : (l.startsWith("❌") ? "bad" : "");
+    return '<div class="' + cls + '">' + escapeHtml(l) + "</div>";
+  }).join("");
+}
+
+async function runDiagnostics() {
+  const box = $("diag-box");
+  if (!box) return;
+  box.textContent = "诊断中…";
+  try {
+    const r = await api("/api/status", { timeoutMs: 60000 });
+    const lines = [];
+    lines.push("推理边界：" + r.inference.mode + "（严格本地=" + r.inference.strict_local + "）");
+    (r.inference.targets || []).forEach((t) => {
+      lines.push("  " + t.kind + ": " + t.base_url +
+        (t.allowed ? " 允许 | " + (t.send_auth ? "发送密钥" : "不发送密钥") : " 拒绝 — " + t.detail));
+    });
+    lines.push("ffmpeg：" + (r.tools.ffmpeg || "缺失"));
+    lines.push("ffprobe：" + (r.tools.ffprobe || "缺失"));
+    lines.push("whisper 程序：" + (r.tools.whisper_bin || r.tools.whisper_error || "缺失"));
+    lines.push("whisper 权重：" + (r.tools.local_model_exists ? "存在" : "缺失") +
+      "（" + (r.tools.local_model_path || "未配置") + "）");
+    const g = r.gpu_device || {};
+    lines.push("显卡：" + (g.available
+      ? (g.name + "，空闲 " + g.memory_free_mb + "MB / 共 " + g.memory_total_mb + "MB，驱动 " + (g.driver || "?"))
+      : (g.detail || "不可用")));
+    const st = r.gpu_stage || {};
+    lines.push("GPU 阶段锁：当前=" + (st.current_stage || "空闲") + "，排队=" + (st.waiters || 0));
+    if (r.config_errors && r.config_errors.length) {
+      lines.push("配置错误：" + r.config_errors.map((e) => e.field + " " + e.message).join("；"));
+    }
+    box.innerHTML = "<pre>" + escapeHtml(lines.join("\n")) + "</pre>";
+  } catch (err) {
+    box.textContent = "诊断失败：" + err.message;
+  }
+}
+
+// R14：导出复选框的初始值来自当前配置，之后每次都显式发送
+async function initExportDefault() {
+  try {
+    const cfg = await api("/api/config");
+    exportAccurateDefault = !!cfg.export_accurate;
+    if ($("export-accurate")) $("export-accurate").checked = exportAccurateDefault;
+  } catch (e) { /* 忽略：保持默认未勾选 */ }
 }
 
 async function saveConfig() {
   const payload = {
     base_url: $("cfg-base-url").value.trim(),
     api_key: $("cfg-api-key").value.trim(),
+    auth_mode: $("cfg-auth-mode").value,
     vision_model: $("cfg-vision-model").value.trim(),
     llm_model: $("cfg-llm-model").value.trim(),
     asr_model: $("cfg-asr-model").value.trim(),
@@ -906,11 +1112,15 @@ async function saveConfig() {
     vision_api_key: $("cfg-vision-api-key").value.trim(),
     asr_base_url: $("cfg-asr-base-url").value.trim(),
     asr_api_key: $("cfg-asr-api-key").value.trim(),
+    inference_mode: $("cfg-inference-mode").value,
+    inference_text_concurrency: Number($("cfg-text-concurrency").value) || 1,
     asr_engine: $("cfg-asr-engine").value,
     local_model_path: $("cfg-local-model-path").value.trim(),
     subtitle_max_chars: Number($("cfg-subtitle-max-chars").value) || 30,
     target_min_seconds: Number($("cfg-target-min").value) || 30,
-    target_max_seconds: Number($("cfg-target-max").value) || 3600,
+    target_max_seconds: Number($("cfg-target-max").value) || 900,
+    hard_max_seconds: Number($("cfg-hard-max").value) || 3600,
+    prompt_token_budget: Number($("cfg-prompt-budget").value) || 6000,
     export_accurate: $("cfg-export-accurate").checked,
   };
   if (!payload.base_url) {
@@ -921,9 +1131,14 @@ async function saveConfig() {
     alert("目标最短时长必须小于目标最长时长");
     return;
   }
+  if (payload.target_max_seconds > payload.hard_max_seconds) {
+    alert("目标最长不能超过硬上限（硬上限是硬约束，不会被目标最长抬高）");
+    return;
+  }
   try {
     await api("/api/config", { method: "PUT", body: JSON.stringify(payload) });
     $("config-modal").classList.add("hidden");
+    exportAccurateDefault = payload.export_accurate;
     alert("配置已保存，下一个新建任务生效");
   } catch (err) {
     alert("保存失败：" + err.message);
@@ -1033,12 +1248,21 @@ async function testConnection(kind) {
   try {
     const result = await api("/api/config/test-connection", {
       method: "POST",
-      body: JSON.stringify({ kind, base_url: baseUrl, api_key: key }),
+      body: JSON.stringify({ kind, base_url: baseUrl, api_key: key, deep: isGlobal }),
     });
     if (result.ok) {
       if (isGlobal) {
         // 全局接口连通：按功能筛选后填充三个模型下拉
-        statusBox.textContent = `✅ 已连通（${result.url}）——发现 ${result.count} 个模型，已按功能筛选到下方三个模型下拉（点击 ▾ 选择）`;
+        {
+          const deep = result.deep || null;
+          const deepText = deep
+            ? (deep.ok
+                ? "；生成探测通过（模型 " + (deep.model || "?") + " 返回可解析 JSON）"
+                : "；⚠️ 生成探测失败：" + (deep.detail || "未知原因"))
+            : "";
+          statusBox.textContent = "✅ 已连通（" + result.url + "）——发现 " + result.count +
+            " 个模型" + deepText + "，已按功能筛选到下方三个模型下拉（点击 ▾ 选择）";
+        }
         statusBox.classList.add("ok");
         fillModelLists(result.models || []);
       } else {
@@ -1057,6 +1281,9 @@ async function testConnection(kind) {
       }
     } else {
       let msg = "❌ " + (result.detail || "无法连接，请检查地址与密钥");
+      if (result.blocked) {
+        msg = "🚫 已被推理边界拦截：" + (result.detail || "");
+      }
       if (String(result.detail || "").includes("401") && !isGlobal) {
         msg += "｜密钥可能无效——可清空本组的 API Key 后保存，将回退使用全局密钥";
       }
@@ -1165,7 +1392,7 @@ async function init() {
     }
   });
 
-  $("score-filter").addEventListener("input", () => renderAxles(currentAxles));
+  $("score-filter").addEventListener("input", () => renderAxles(currentAxles, currentTaskId));
   $("btn-refresh").addEventListener("click", () => refreshReportData().catch((e) => alert(e.message)));
   $("btn-export-all").addEventListener("click", async () => {
     if (!confirm("确定批量导出当前全部切片轴？")) return;
@@ -1200,6 +1427,10 @@ async function init() {
       addVideoChips(paths);
     } else {
       $(fbTarget).value = paths[0] || "";
+      if (fbTarget === "danmaku_path") {
+        danmakuSource = paths[0] ? "manual" : null;
+        autoDanmakuValue = "";
+      }
     }
   });
   $("btn-save-review").addEventListener("click", async () => {
@@ -1226,6 +1457,18 @@ async function init() {
       btn.disabled = false;
     }
   });
+
+  initExportDefault();
+
+  // R13：手动填写弹幕路径后，自动关联不得再覆盖
+  $("danmaku_path").addEventListener("input", () => {
+    const value = $("danmaku_path").value.trim();
+    danmakuSource = value ? "manual" : null;
+    if (!value) autoDanmakuValue = "";
+  });
+  if ($("btn-run-diagnostics")) {
+    $("btn-run-diagnostics").addEventListener("click", runDiagnostics);
+  }
 
   await loadTasks();
   setInterval(() => {

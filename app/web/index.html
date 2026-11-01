@@ -97,6 +97,7 @@
               <div id="srt-hint" class="srt-hint hidden"></div>
             </div>
             <div id="report-status" class="report-status"></div>
+            <div id="coverage-box" class="coverage-box hidden"></div>
 
             <div class="win-tabs">
               <button class="win-tab active" data-tab="axles">✂️ 切片轴</button>
@@ -239,15 +240,15 @@
       <h3>⚙️ 设置</h3>
 
       <div class="cfg-recommend">
-        <div class="cfg-recommend-title">💡 API 推荐 <span class="cfg-recommend-date">推荐日期 2026-09-02（注意时效）</span></div>
+        <div class="cfg-recommend-title">💡 严格本地推理（默认）<span class="cfg-recommend-date">ADR-0007 / ADR-0008</span></div>
         <div class="cfg-recommend-body">
-          <b>首选：硅基流动 SiliconFlow</b> —— 一个 key 通吃文本 / 视觉 / ASR，OpenAI 兼容、国内直连、价格低<br />
-          base_url：<code>https://api.siliconflow.cn/v1</code><br />
-          文本 <code>Qwen/Qwen2.5-72B-Instruct</code>（或 <code>deepseek-ai/DeepSeek-V3</code>）
-          ｜ 视觉 <code>Qwen/Qwen2.5-VL-72B-Instruct</code>
-          ｜ ASR <code>FunAudioLLM/SenseVoiceSmall</code><br />
-          <b>备选</b>：文本用 DeepSeek（<code>https://api.deepseek.com/v1</code>，中文强、便宜），
-          ASR 在下方高级设置里单独配硅基流动。
+          本版本默认 <b>inference.mode = strict_local</b>：只允许访问本机回环地址
+          （<code>127.0.0.1</code> / <code>localhost</code> / <code>::1</code>），
+          非回环地址会被直接拒绝，<b>失败也不会回退云端</b>。<br />
+          本地 OpenAI 兼容服务示例：<code>http://127.0.0.1:11434/v1</code>（Ollama）或
+          <code>http://127.0.0.1:8080/v1</code>（llama.cpp server）。<br />
+          本地服务通常不需要密钥：<b>API Key 留空 + 认证方式选“不发送密钥”</b>即可。<br />
+          要临时改回云端，必须显式把「推理边界」改成 allow_remote（风险自担）。
         </div>
       </div>
 
@@ -265,6 +266,40 @@
         <input type="password" id="cfg-api-key" placeholder="sk-..." autocomplete="off" />
         <div class="cfg-hint" id="cfg-key-hint"></div>
       </div>
+
+      <div class="cfg-section">推理边界（本地优先）</div>
+      <div class="form-row two-col">
+        <div>
+          <label for="cfg-inference-mode">推理边界</label>
+          <select id="cfg-inference-mode">
+            <option value="strict_local">strict_local（只允许本机回环，禁止回退云端）</option>
+            <option value="allow_remote">allow_remote（允许任意地址，调试用）</option>
+          </select>
+        </div>
+        <div>
+          <label for="cfg-auth-mode">认证方式 auth_mode</label>
+          <select id="cfg-auth-mode">
+            <option value="inherit">inherit（本地回环时不继承云端密钥）</option>
+            <option value="none">none（明确不发送 Authorization）</option>
+            <option value="bearer">bearer（发送密钥）</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row two-col">
+        <div>
+          <label for="cfg-text-concurrency">本地文本并发（8GB 单卡建议 1）</label>
+          <input type="number" id="cfg-text-concurrency" min="1" max="8" step="1" />
+        </div>
+        <div>
+          <label for="cfg-hard-max">硬上限（秒，硬约束）</label>
+          <input type="number" id="cfg-hard-max" min="60" step="60" />
+        </div>
+      </div>
+      <div class="form-row">
+        <label for="cfg-prompt-budget">单次提示词 token 预算（超出自动细分窗口，不截断）</label>
+        <input type="number" id="cfg-prompt-budget" min="512" step="512" />
+      </div>
+      <div class="cfg-policy" id="cfg-policy-box"></div>
 
       <details class="cfg-advanced" id="cfg-advanced">
         <summary>高级设置：每个模型单独配置 API（留空则继承上方全局配置）</summary>
@@ -395,6 +430,14 @@
           <input type="checkbox" id="cfg-export-accurate" />
           精切模式（重编码，起点更准；不勾选则无损快速剪切）
         </label>
+      </div>
+
+      <div class="cfg-section">本地环境诊断</div>
+      <div class="form-row">
+        <div class="model-row">
+          <button type="button" class="btn ghost" id="btn-run-diagnostics">运行诊断（本机模型 / 工具链 / 显存）</button>
+        </div>
+        <div class="diag-box" id="diag-box"></div>
       </div>
 
       <div class="cfg-hint">保存后，下一个新建任务即使用新配置（无需重启）。若某项被环境变量 LCA_* 覆盖，环境变量优先于此处配置。</div>
