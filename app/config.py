@@ -5,14 +5,24 @@
 2. config.yaml（提交到 git，只放占位符）
 3. config.local.yaml（不提交，放真实 key）
 4. 环境变量（LCA_*，优先级最高，适合本机开发）
+
+隔离能力（S0）：
+- PROJECT_ROOT 是模块级可变值，可用 set_project_root() 重定向；
+- 所有依赖配置的模块必须通过 config.PROJECT_ROOT（属性访问）取根目录，
+  不得 "from .config import PROJECT_ROOT" 复制一份快照——否则测试只改到一个引用，
+  会写进真实配置（历史上已发生过一次）。
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 from pathlib import Path
 from typing import Any
 
 import yaml
+
+from .services.validation import ConfigError, coerce_config, validate_config
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -20,15 +30,20 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 ENV_OVERRIDES: dict[str, str] = {
     "ai.base_url": "LCA_BASE_URL",
     "ai.api_key": "LCA_API_KEY",
+    "ai.auth_mode": "LCA_AUTH_MODE",
     "ai.vision_model": "LCA_VISION_MODEL",
     "ai.llm_model": "LCA_LLM_MODEL",
     "ai.asr_model": "LCA_ASR_MODEL",
     "ai.endpoints.llm.base_url": "LCA_LLM_BASE_URL",
     "ai.endpoints.llm.api_key": "LCA_LLM_API_KEY",
+    "ai.endpoints.llm.auth_mode": "LCA_LLM_AUTH_MODE",
     "ai.endpoints.vision.base_url": "LCA_VISION_BASE_URL",
     "ai.endpoints.vision.api_key": "LCA_VISION_API_KEY",
     "ai.endpoints.asr.base_url": "LCA_ASR_BASE_URL",
     "ai.endpoints.asr.api_key": "LCA_ASR_API_KEY",
+    "ai.endpoints.asr.auth_mode": "LCA_ASR_AUTH_MODE",
+    "inference.mode": "LCA_INFERENCE_MODE",
+    "inference.text_concurrency": "LCA_TEXT_CONCURRENCY",
     "asr.engine": "LCA_ASR_ENGINE",
     "asr.local_model_path": "LCA_LOCAL_MODEL_PATH",
     "asr.local_device": "LCA_LOCAL_DEVICE",
@@ -37,6 +52,22 @@ ENV_OVERRIDES: dict[str, str] = {
 
 # 回环地址（本服务无鉴权，非回环绑定必须显式确认）
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+# 配置中不允许出现在快照/指纹里的字段（密钥）
+SECRET_FIELDS = (
+    "ai.api_key",
+    "ai.endpoints.llm.api_key",
+    "ai.endpoints.vision.api_key",
+    "ai.endpoints.asr.api_key",
+)
+
+
+def set_project_root(path: str | Path) -> Path:
+    """重定向项目根目录（测试隔离 / 显式依赖注入）。返回旧值。"""
+    global PROJECT_ROOT
+    old = PROJECT_ROOT
+    PROJECT_ROOT = Path(path).resolve()
+    return old
 
 
 def check_bind_guard(cfg: "DotDict") -> None:
@@ -59,56 +90,64 @@ DEFAULTS: dict[str, Any] = {
     "server": {
         "host": "127.0.0.1",
         "port": 8000,
-        "allow_non_localhost": False,  # 无鉴权服务，绑定非回环地址必须显式置 true（风险自担）
+        "allow_non_localhost": False,
     },
     "data": {"data_dir": "./data"},
+    # 推理边界（ADR-0007 / ADR-0008）：strict_local 只允许本机回环目标，
+    # 失败也不回退云端；allow_remote 仅用于显式改回云端的调试场景。
+    "inference": {
+        "mode": "strict_local",
+        "text_concurrency": 1,
+        "gpu_serial": True,
+    },
     "ai": {
-        "base_url": "https://api.openai.com/v1",
-        "api_key": "sk-xxxx",
-        "vision_model": "gpt-4o",
-        "llm_model": "gpt-4o-mini",
-        "asr_model": "whisper-1",
-        "timeout": 180,
-        "concurrency": 4,
-        # 高级设置：每个模型能力可单独指定接口地址与密钥（空值 = 继承上面的全局配置）
+        "base_url": "http://127.0.0.1:11434/v1",
+        "api_key": "",
+        "auth_mode": "inherit",
+        "vision_model": "",
+        "llm_model": "",
+        "asr_model": "",
+        "timeout": 300,
+        "concurrency": 2,
         "endpoints": {
-            "llm": {"base_url": "", "api_key": ""},
-            "vision": {"base_url": "", "api_key": ""},
-            "asr": {"base_url": "", "api_key": ""},
+            "llm": {"base_url": "", "api_key": "", "auth_mode": ""},
+            "vision": {"base_url": "", "api_key": "", "auth_mode": ""},
+            "asr": {"base_url": "", "api_key": "", "auth_mode": ""},
         },
     },
     "asr": {
-        "chunk_seconds": 1800,       # 音频切片长度（秒）= 30 分钟，长音频会自动分段
-        "language": "",              # 云端 ASR 语言代码；留空为自动识别
-        "engine": "local",           # local=本地 faster-whisper（默认）/ api=云端 OpenAI 兼容 ASR
+        "chunk_seconds": 1800,
+        "language": "",
+        "engine": "local",
         "local_model_path": r"D:\AdobE\VideoCaptioner\AppData\models\faster-whisper-large-v2",
-        "local_whisper_bin": "",    # 独立转写程序路径；留空自动探测 VideoCaptioner 目录 / PATH
-        "local_device": "cuda",     # cuda / cpu（CUDA 块失败自动回退 CPU 重试）
-        "local_compute_type": "default",  # default=程序自动；也可 float16 / int8_float16 / int8
-        "local_cpu_threads": 6,     # CPU 模式线程数（仅回退 CPU 时生效）
-        "local_vad_threshold": 0.4,  # Silero VAD 语音概率阈值（与卡卡字幕助手一致）
-        "local_fallback_cpu": False,  # true=CUDA 多次失败后回退 CPU；false=强制 CUDA（默认）
-        "local_batched": True,       # 动态批解码（--batched）：解码阶段显著提速
-        "local_beam_size": 5,        # beam search 宽度（1=最快，5=默认质量）
-        "local_hotwords": "",        # 热词（空格分隔）：专名/梗词识别增强；留空不启用
-        "subtitle_max_chars": 30,    # 字幕每行最大字符数（卡卡式精细化断句）
-        "simplified_chinese": True,  # 字幕/打轴文本统一转简体（Whisper 常输出繁体）
+        "local_whisper_bin": "",
+        "local_device": "cuda",
+        "local_compute_type": "default",
+        "local_cpu_threads": 6,
+        "local_vad_threshold": 0.4,
+        "local_fallback_cpu": False,
+        "local_batched": True,
+        "local_beam_size": 5,
+        "local_hotwords": "",
+        "subtitle_max_chars": 30,
+        "simplified_chinese": True,
     },
     "axle": {
-        "window_seconds": 600,        # LLM 找内容点的分窗大小（秒）
-        "overlap_seconds": 60,        # 相邻窗重叠（秒），避免漏掉跨窗内容点
-        "target_min_seconds": 30,     # 目标最短时长（秒）= 30 秒
-        "target_max_seconds": 3600,   # 目标最长时长（秒）= 1 小时
-        "hard_max_seconds": 3600,     # 硬上限（秒）= 1 小时，超过自动拆分
-        "min_axle_seconds": 20,       # 最短轴时长（秒），过短碎片丢弃
-        "merge_gap_seconds": 30,      # 相邻内容点合并间隔（秒）
-        "max_axles": 100,             # 最多输出轴数
-        "silence_threshold_db": -35,  # 静音检测阈值（dB）
-        "silence_min_seconds": 0.4,   # 静音最短时长（秒）
+        "window_seconds": 600,
+        "overlap_seconds": 60,
+        "target_min_seconds": 30,
+        "target_max_seconds": 900,
+        "hard_max_seconds": 3600,
+        "prompt_token_budget": 6000,
+        "min_axle_seconds": 20,
+        "merge_gap_seconds": 30,
+        "max_axles": 100,
+        "silence_threshold_db": -35,
+        "silence_min_seconds": 0.4,
     },
     "export": {
-        "accurate": False,       # False=无损快速剪切（关键帧对齐），True=重编码精切
-        "concurrency": 1,        # 同时导出几个切片
+        "accurate": False,
+        "concurrency": 1,
     },
 }
 
@@ -136,14 +175,23 @@ class DotDict(dict):
             raise AttributeError(item) from exc
 
 
+def _clone(value: Any) -> Any:
+    """深拷贝配置树：DEFAULTS 是模块级常量，绝不能被任何一次加载的修改污染。"""
+    if isinstance(value, dict):
+        return {k: _clone(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_clone(v) for v in value]
+    return value
+
+
 def deep_merge(base: dict, override: dict) -> dict:
-    """递归合并 override 到 base。"""
-    result = dict(base)
+    """递归合并 override 到 base（返回全新对象，不与 base 共享嵌套引用）。"""
+    result = {k: _clone(v) for k, v in base.items()}
     for key, value in override.items():
         if key in result and isinstance(result[key], dict) and isinstance(value, dict):
             result[key] = deep_merge(result[key], value)
         else:
-            result[key] = value
+            result[key] = _clone(value)
     return result
 
 
@@ -156,12 +204,28 @@ def _apply_env_overrides(cfg: dict) -> None:
         node = cfg
         keys = dotted.split(".")
         for key in keys[:-1]:
-            node = node.setdefault(key, {})
+            nxt = node.get(key)
+            if not isinstance(nxt, dict):
+                nxt = {}
+                node[key] = nxt
+            node = nxt
         node[keys[-1]] = val
 
 
-def load_config(path: str | Path | None = None) -> DotDict:
-    """加载配置。path 为空时使用项目根目录 config.yaml（可被 config.local.yaml 覆盖）。"""
+def read_raw_config(path: str | Path) -> dict:
+    """只读配置文件（不含环境变量），配置页写入前用于合并。"""
+    cfg_path = Path(path)
+    if not cfg_path.exists():
+        return {}
+    with open(cfg_path, "r", encoding="utf-8") as f:
+        return yaml.safe_load(f) or {}
+
+
+def load_config(path: str | Path | None = None, *, validate: bool = True) -> DotDict:
+    """加载配置。path 为空时使用 PROJECT_ROOT/config.yaml（可被 config.local.yaml 覆盖）。
+
+    validate=True 时对合并后的结果做完整校验，非法配置抛 ConfigError。
+    """
     cfg_path = Path(path) if path else PROJECT_ROOT / "config.yaml"
     loaded: dict = {}
     if cfg_path.exists():
@@ -171,11 +235,11 @@ def load_config(path: str | Path | None = None) -> DotDict:
     if local_path.exists():
         with open(local_path, "r", encoding="utf-8") as f:
             loaded = deep_merge(loaded, yaml.safe_load(f) or {})
-    merged = deep_merge(DEFAULTS, loaded)
+    merged = coerce_config(deep_merge(DEFAULTS, loaded))
     _apply_env_overrides(merged)
+    merged = validate_config(merged) if validate else coerce_config(merged)
     cfg = DotDict(merged)
 
-    # 解析数据目录
     data_dir = Path(cfg.data.data_dir)
     if not data_dir.is_absolute():
         data_dir = PROJECT_ROOT / data_dir
@@ -183,3 +247,36 @@ def load_config(path: str | Path | None = None) -> DotDict:
     cfg.data.tasks_dir = str(data_dir / "tasks")
     cfg.data.db_path = str(data_dir / "app.db")
     return cfg
+
+
+def _get_dotted(node: Any, dotted: str, default: Any = None) -> Any:
+    cur = node
+    for part in dotted.split("."):
+        if not isinstance(cur, dict) or part not in cur:
+            return default
+        cur = cur[part]
+    return cur
+
+
+def config_snapshot(cfg: dict) -> dict:
+    """可持久化的配置快照：去掉密钥，只保留影响结果与调度的字段。"""
+    keys = (
+        "inference.mode", "inference.text_concurrency", "inference.gpu_serial",
+        "ai.base_url", "ai.llm_model", "ai.asr_model", "ai.vision_model",
+        "ai.endpoints.llm.base_url", "ai.endpoints.asr.base_url",
+        "asr.engine", "asr.chunk_seconds", "asr.local_model_path", "asr.local_device",
+        "asr.local_compute_type", "asr.local_batched", "asr.local_beam_size",
+        "asr.local_hotwords", "asr.subtitle_max_chars", "asr.simplified_chinese",
+        "axle.window_seconds", "axle.overlap_seconds", "axle.target_min_seconds",
+        "axle.target_max_seconds", "axle.hard_max_seconds", "axle.prompt_token_budget",
+        "axle.min_axle_seconds", "axle.merge_gap_seconds", "axle.max_axles",
+        "axle.silence_threshold_db", "axle.silence_min_seconds",
+        "export.accurate", "export.concurrency",
+    )
+    return {key: _get_dotted(cfg, key) for key in keys}
+
+
+def config_fingerprint(cfg: dict) -> str:
+    """配置指纹：参与缓存键，不含任何密钥。"""
+    payload = json.dumps(config_snapshot(cfg), sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
