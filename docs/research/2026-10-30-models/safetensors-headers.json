@@ -1,0 +1,163 @@
+[
+  {
+    "path": "G:\\AI\\ComfyUI\\models\\diffusion_models\\anima-aesthetic-v1.1.safetensors",
+    "header_bytes": 92792,
+    "tensor_count": 685,
+    "dtypes": [
+      "BF16"
+    ],
+    "sample_tensor_names": [
+      "model.diffusion_model.blocks.0.adaln_modulation_cross_attn.1.weight",
+      "model.diffusion_model.blocks.0.adaln_modulation_cross_attn.2.weight",
+      "model.diffusion_model.blocks.0.adaln_modulation_mlp.1.weight",
+      "model.diffusion_model.blocks.0.adaln_modulation_mlp.2.weight",
+      "model.diffusion_model.blocks.0.adaln_modulation_self_attn.1.weight",
+      "model.diffusion_model.blocks.0.adaln_modulation_self_attn.2.weight",
+      "model.diffusion_model.blocks.0.cross_attn.k_norm.weight",
+      "model.diffusion_model.blocks.0.cross_attn.k_proj.weight"
+    ],
+    "has_lm_head": false,
+    "has_embed_tokens": false
+  },
+  {
+    "path": "G:\\AI\\ComfyUI\\models\\diffusion_models\\anima-base-v1.0.safetensors",
+    "header_bytes": 80464,
+    "tensor_count": 685,
+    "dtypes": [
+      "BF16"
+    ],
+    "sample_tensor_names": [
+      "net.blocks.0.adaln_modulation_cross_attn.1.weight",
+      "net.blocks.0.adaln_modulation_cross_attn.2.weight",
+      "net.blocks.0.adaln_modulation_mlp.1.weight",
+      "net.blocks.0.adaln_modulation_mlp.2.weight",
+      "net.blocks.0.adaln_modulation_self_attn.1.weight",
+      "net.blocks.0.adaln_modulation_self_attn.2.weight",
+      "net.blocks.0.cross_attn.k_norm.weight",
+      "net.blocks.0.cross_attn.k_proj.weight"
+    ],
+    "has_lm_head": false,
+    "has_embed_tokens": false
+  },
+  {
+    "path": "G:\\AI\\ComfyUI\\models\\diffusion_models\\flux-2-klein-4b.safetensors",
+    "header_bytes": 16552,
+    "tensor_count": 149,
+    "dtypes": [
+      "BF16"
+    ],
+    "sample_tensor_names": [
+      "double_blocks.0.img_attn.norm.key_norm.scale",
+      "double_blocks.0.img_attn.norm.query_norm.scale",
+      "double_blocks.0.img_attn.proj.weight",
+      "double_blocks.0.img_attn.qkv.weight",
+      "double_blocks.0.img_mlp.0.weight",
+      "double_blocks.0.img_mlp.2.weight",
+      "double_blocks.0.txt_attn.norm.key_norm.scale",
+      "double_blocks.0.txt_attn.norm.query_norm.scale"
+    ],
+    "has_lm_head": false,
+    "has_embed_tokens": false
+  },
+  {
+    "path": "G:\\AI\\ComfyUI\\models\\loras\\anima-turbo-lora-v0.2.safetensors",
+    "header_bytes": 135888,
+    "tensor_count": 1016,
+    "dtypes": [
+      "BF16"
+    ],
+    "sample_tensor_names": [
+      "diffusion_model.blocks.0.adaln_modulation_cross_attn.1.lora_A.weight",
+      "diffusion_model.blocks.0.adaln_modulation_cross_attn.1.lora_B.weight",
+      "diffusion_model.blocks.0.adaln_modulation_cross_attn.2.lora_A.weight",
+      "diffusion_model.blocks.0.adaln_modulation_cross_attn.2.lora_B.weight",
+      "diffusion_model.blocks.0.adaln_modulation_mlp.1.lora_A.weight",
+      "diffusion_model.blocks.0.adaln_modulation_mlp.1.lora_B.weight",
+      "diffusion_model.blocks.0.adaln_modulation_mlp.2.lora_A.weight",
+      "diffusion_model.blocks.0.adaln_modulation_mlp.2.lora_B.weight"
+    ],
+    "has_lm_head": false,
+    "has_embed_tokens": false
+  },
+  {
+    "path": "G:\\AI\\ComfyUI\\models\\text_encoders\\qwen_3_06b_base.safetensors",
+    "header_bytes": 35248,
+    "tensor_count": 310,
+    "dtypes": [
+      "BF16"
+    ],
+    "sample_tensor_names": [
+      "model.embed_tokens.weight",
+      "model.layers.0.input_layernorm.weight",
+      "model.layers.0.mlp.down_proj.weight",
+      "model.layers.0.mlp.gate_proj.weight",
+      "model.layers.0.mlp.up_proj.weight",
+      "model.layers.0.post_attention_layernorm.weight",
+      "model.layers.0.self_attn.k_norm.weight",
+      "model.layers.0.self_attn.k_proj.weight"
+    ],
+    "has_lm_head": false,
+    "has_embed_tokens": true
+  },
+  {
+    "path": "G:\\AI\\ComfyUI\\models\\text_encoders\\qwen_3_4b.safetensors",
+    "header_bytes": 45848,
+    "tensor_count": 398,
+    "dtypes": [
+      "BF16"
+    ],
+    "sample_tensor_names": [
+      "model.embed_tokens.weight",
+      "model.layers.0.input_layernorm.weight",
+      "model.layers.0.mlp.down_proj.weight",
+      "model.layers.0.mlp.gate_proj.weight",
+      "model.layers.0.mlp.up_proj.weight",
+      "model.layers.0.post_attention_layernorm.weight",
+      "model.layers.0.self_attn.k_norm.weight",
+      "model.layers.0.self_attn.k_proj.weight"
+    ],
+    "has_lm_head": false,
+    "has_embed_tokens": true
+  },
+  {
+    "path": "G:\\AI\\ComfyUI\\models\\vae\\flux2-vae.safetensors",
+    "header_bytes": 25792,
+    "tensor_count": 251,
+    "dtypes": [
+      "F32",
+      "I64"
+    ],
+    "sample_tensor_names": [
+      "bn.num_batches_tracked",
+      "bn.running_mean",
+      "bn.running_var",
+      "decoder.conv_in.bias",
+      "decoder.conv_in.weight",
+      "decoder.conv_out.bias",
+      "decoder.conv_out.weight",
+      "decoder.mid.attn_1.k.bias"
+    ],
+    "has_lm_head": false,
+    "has_embed_tokens": false
+  },
+  {
+    "path": "G:\\AI\\ComfyUI\\models\\vae\\qwen_image_vae.safetensors",
+    "header_bytes": 21176,
+    "tensor_count": 194,
+    "dtypes": [
+      "BF16"
+    ],
+    "sample_tensor_names": [
+      "conv1.bias",
+      "conv1.weight",
+      "conv2.bias",
+      "conv2.weight",
+      "decoder.conv1.bias",
+      "decoder.conv1.weight",
+      "decoder.head.0.gamma",
+      "decoder.head.2.bias"
+    ],
+    "has_lm_head": false,
+    "has_embed_tokens": false
+  }
+]

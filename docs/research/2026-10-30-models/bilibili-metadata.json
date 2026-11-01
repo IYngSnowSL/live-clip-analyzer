@@ -1,0 +1,125 @@
+{
+  "captured_at": "2026-10-30T21:35:53.682242+08:00",
+  "videos": [
+    {
+      "bvid": "BV1FLPhzEERF",
+      "video_url": "https://www.bilibili.com/video/BV1FLPhzEERF/",
+      "metadata_url": "https://api.bilibili.com/x/web-interface/view?bvid=BV1FLPhzEERF",
+      "api_code": 0,
+      "title": "Qwen3.5 小模型横向评测：9B vs 4B vs 2B vs 0.8B，谁才是本地部署性价比之王？",
+      "pubdate": 1772863153,
+      "duration": 3098,
+      "author": "课代表大卫",
+      "description_excerpt": "本期视频我们将对 Qwen3.5 系列的小模型进行全面的本地横向评测，涵盖 9B、4B、2B 以及 0.8B 四种参数版本。 我们将通过一系列硬核测试来探究模型能力如何随参数量级变化，以及最小参数模型在面对真实世界任务时的表现。 测试项目包",
+      "verification": "public_api_metadata_only_not_watched"
+    },
+    {
+      "bvid": "BV1kB6bBnEV1",
+      "video_url": "https://www.bilibili.com/video/BV1kB6bBnEV1/",
+      "metadata_url": "https://api.bilibili.com/x/web-interface/view?bvid=BV1kB6bBnEV1",
+      "api_code": 0,
+      "title": "Qwen3-ASR 本地部署！轻量级语音转文字！低显存可用！",
+      "pubdate": 1770026400,
+      "duration": 701,
+      "author": "FutureAI实验室",
+      "description_excerpt": "❤️⭐文档编号54，一键三连，【视频末尾自助领取】配套文档、代码~⭐❤️",
+      "verification": "public_api_metadata_only_not_watched"
+    },
+    {
+      "bvid": "BV1mDGCznEP1",
+      "video_url": "https://www.bilibili.com/video/BV1mDGCznEP1/",
+      "metadata_url": "https://api.bilibili.com/x/web-interface/view?bvid=BV1mDGCznEP1",
+      "api_code": 0,
+      "title": "人人都能玩! Qwen3最强开源模型保姆级本地部署教程",
+      "pubdate": 1745906504,
+      "duration": 490,
+      "author": "AI博士嗨嗨",
+      "description_excerpt": "想在自己电脑上运行最新的Qwen3大模型吗？本期视频将手把手教你使用Ollama工具进行本地部署，覆盖从环境配置、设置模型路径到模型下载及ChatStudio图形化交互的全过程。无论你是AI爱好者还是开发者，这篇超详细教程都能帮你轻松实现Qwen3本地化运行，快来体验吧！",
+      "verification": "public_api_metadata_only_not_watched"
+    },
+    {
+      "bvid": "BV1LZxDe4Eje",
+      "video_url": "https://www.bilibili.com/video/BV1LZxDe4Eje/",
+      "metadata_url": "https://api.bilibili.com/x/web-interface/view?bvid=BV1LZxDe4Eje",
+      "api_code": 0,
+      "title": "whisper-large-v3-turbo极速生成字幕,一键翻译字幕,双语字幕翻译,OpenAI出品,音频转写srt,听懂老湿们在说啥",
+      "pubdate": 1728007200,
+      "duration": 318,
+      "author": "刘悦的技术博客",
+      "description_excerpt": "whisper-large-v3-turbo极速生成字幕,一键翻译字幕,双语字幕翻译,OpenAI出品,音频转写srt,听懂老湿们在说啥",
+      "verification": "public_api_metadata_only_not_watched"
+    },
+    {
+      "bvid": "BV1Mi421a7Wm",
+      "video_url": "https://www.bilibili.com/video/BV1Mi421a7Wm/",
+      "metadata_url": "https://api.bilibili.com/x/web-interface/view?bvid=BV1Mi421a7Wm",
+      "api_code": 0,
+      "title": "【AI语音】超强语音转文本SenseVoice，全网最详细本地安装+入门使用教程！1小时音频转文本只需30s，超级快！| 语音转文本 | SensenVoice",
+      "pubdate": 1721984472,
+      "duration": 489,
+      "author": "与AI同行1996",
+      "description_excerpt": "详细介绍了阿里的语音转文字项目SenseVoice的本地安装、入门使用。\n\n————SenseVoice安装指令————\n笔记地址：https://note.youdao.com/s/Q1uvbi5Y\n\n————项目信息————\n项目Github：https://github.com/FunAudioLLM/SenseVoice\n项目官网：https://fun-audio-llm.github.io/\n\n视频制作不易，如果您觉得内容有帮助，欢迎订阅频道，我会持续分享有用、有趣的内容！感谢您的支持！(鞠躬~~)\n\n有关AI、软件、资源、魔法相关问题，可以加Tel，egram一块畅快交流！https://t.me/+hjgDJ5bwUzc4Yjdl",
+      "verification": "public_api_metadata_only_not_watched"
+    },
+    {
+      "bvid": "BV1XBqyYLE7y",
+      "video_url": "https://www.bilibili.com/video/BV1XBqyYLE7y/",
+      "metadata_url": "https://api.bilibili.com/x/web-interface/view?bvid=BV1XBqyYLE7y",
+      "api_code": 0,
+      "title": "PotPlayer语音翻译再进化！（whisper语音识别+Ollama本地部署大模型翻译)",
+      "pubdate": 1733879700,
+      "duration": 1749,
+      "author": "复变的兔子洞",
+      "description_excerpt": "PotPlayer 的实时字幕翻译功能之前仅支持在线api，现在通过ollama插件可以本地部署运行大模型，加之whisper的语音识别，可实现全离线化的本地语音翻译！\n日语视频测试采用faster-whisper large v3+sakura-7b-qwen2.5-v1.0；英语视频测试采用faster-whisper medium+qwen2.5:7b\nPotPlayer官网：https://potplayer.tv\nOllama：https://ollama.com\nollama翻译插件：https://github.com/yxyxyz6/PotPlayer_ollama_Translate\nfaster-whisper及翻译插件整合链接：https://pan.quark.cn/s/d6b413bbc716，提取码：A3ac\nxxl引擎链接(百度，自行加前缀)：1HtoFzP6lYJAipJfI21-xZQ，提取码：sdqs \n------------------------------------\n 更新了P2问题解答，ollama插件整了两个版本，分别用于sakura和",
+      "verification": "public_api_metadata_only_not_watched"
+    },
+    {
+      "bvid": "BV1DrVwzgEAo",
+      "video_url": "https://www.bilibili.com/video/BV1DrVwzgEAo/",
+      "metadata_url": "https://api.bilibili.com/x/web-interface/view?bvid=BV1DrVwzgEAo",
+      "api_code": 0,
+      "title": "本地部署Qwen3小参数版本实测：并非鸡肋 实测多个本地部署模型对比",
+      "pubdate": 1746349474,
+      "duration": 539,
+      "author": "程序员寒山",
+      "description_excerpt": "本期视频主要给大家介绍本地部署大模的相关知识，实测Qwen3 小参数模型的过程，包括与DeepSeek r1 8b和在线版本的对比。更多往期视频内容可以到主页列表下查看(程序员寒山:CxyHanShan)，欢迎大家留言关注讨论。",
+      "verification": "public_api_metadata_only_not_watched"
+    },
+    {
+      "bvid": "BV1vkw4zxEtP",
+      "video_url": "https://www.bilibili.com/video/BV1vkw4zxEtP/",
+      "metadata_url": "https://api.bilibili.com/x/web-interface/view?bvid=BV1vkw4zxEtP",
+      "api_code": 0,
+      "title": "8G显存 运行Qwen3.5-35B-A3B 榨干电脑性能",
+      "pubdate": 1773499042,
+      "duration": 201,
+      "author": "我爱吃娃娃雪糕",
+      "description_excerpt": "-",
+      "verification": "public_api_metadata_only_not_watched"
+    },
+    {
+      "bvid": "BV1jHqzBwEz5",
+      "video_url": "https://www.bilibili.com/video/BV1jHqzBwEz5/",
+      "metadata_url": "https://api.bilibili.com/x/web-interface/view?bvid=BV1jHqzBwEz5",
+      "api_code": 0,
+      "title": "分享Qwen3-vl-8B本地部署整合包，8G显存可用，最好用的多模态大模型，支持50系显卡",
+      "pubdate": 1766221599,
+      "duration": 104,
+      "author": "AI剪辑助手",
+      "description_excerpt": "千问3 VL 8B 极速优化版，8B 小参数量即可达到上一代大参数量模型的性能，更适合本地部署与智能体开发。\n在普通显卡上就能跑出21+ tokens/秒的极速性能！经过深度优化，这个模型现在只需要7.6GB显存，就能实现1.4秒极速响应。无论是文本对话还是图像理解，都能流畅运行，体验媲美云端API。更重要的是，这一切都在本地完成，数据安全有保障。对于想要部署多模态AI应用的用户来说，这是性价比极高的选择。\nhttps://github.com/QwenLM/Qwen-VL\n有需要整合包的请关注我后，一键三连，私信qwenvl获取。",
+      "verification": "public_api_metadata_only_not_watched"
+    },
+    {
+      "bvid": "BV141GtzzEuG",
+      "video_url": "https://www.bilibili.com/video/BV141GtzzEuG/",
+      "metadata_url": "https://api.bilibili.com/x/web-interface/view?bvid=BV141GtzzEuG",
+      "api_code": 0,
+      "title": "Nosub开发记录EP26接入SenseVoice和FireRedASR，Whisper等离线语音识别",
+      "pubdate": 1746020180,
+      "duration": 1814,
+      "author": "mo2cc",
+      "description_excerpt": "主要更新的内容：全面接入sense-voice AI语音识别大模型，同时支持中文，粤语，英文，韩语，日语离线语音识别，中文识别准确率大幅提升，修复macOS和linux下使用OpenGL渲染多行卡顿的问题，修复av1无法软解的问题，修复Windows平台语音识别时播放器没有暂停的bug；",
+      "verification": "public_api_metadata_only_not_watched"
+    }
+  ]
+}

@@ -1,0 +1,458 @@
+[
+  {
+    "path": "C:\\Users\\pc\\AppData\\Roaming\\liteav\\oopz\\new_enhance\\12.0.1.0\\SuperNoiseReduction\\liteav_ains_model_files.zip",
+    "entries": [
+      {
+        "name": "ncnn.sign.en",
+        "bytes": 168
+      },
+      {
+        "name": "__MACOSX/._ncnn.sign.en",
+        "bytes": 218
+      },
+      {
+        "name": "tap_ains_model.liteavbin",
+        "bytes": 851296
+      },
+      {
+        "name": "__MACOSX/._tap_ains_model.liteavbin",
+        "bytes": 218
+      },
+      {
+        "name": "tap_ains_model.liteavparams",
+        "bytes": 9808
+      },
+      {
+        "name": "__MACOSX/._tap_ains_model.liteavparams",
+        "bytes": 218
+      }
+    ]
+  },
+  {
+    "path": "C:\\Users\\pc\\AppData\\Roaming\\liteav\\oopz\\new_enhance\\12.0.1.0\\VoiceProtection\\liteav_ains_model_files.zip",
+    "entries": [
+      {
+        "name": "ncnn.sign.en",
+        "bytes": 169
+      },
+      {
+        "name": "__MACOSX/._ncnn.sign.en",
+        "bytes": 218
+      },
+      {
+        "name": "tap_ains_model.liteavbin",
+        "bytes": 851296
+      },
+      {
+        "name": "__MACOSX/._tap_ains_model.liteavbin",
+        "bytes": 218
+      },
+      {
+        "name": "tap_ains_model.liteavparams",
+        "bytes": 9808
+      },
+      {
+        "name": "__MACOSX/._tap_ains_model.liteavparams",
+        "bytes": 218
+      }
+    ]
+  },
+  {
+    "path": "D:\\DeepSeekHarness\\dsh-home\\bili-sum\\tools\\whisper-bin.zip",
+    "entries": [
+      {
+        "name": "Release/bench.exe",
+        "bytes": 27648
+      },
+      {
+        "name": "Release/command.exe",
+        "bytes": 27648
+      },
+      {
+        "name": "Release/ggml-base.dll",
+        "bytes": 666624
+      },
+      {
+        "name": "Release/ggml-blas.dll",
+        "bytes": 55296
+      },
+      {
+        "name": "Release/ggml-cpu-alderlake.dll",
+        "bytes": 809984
+      },
+      {
+        "name": "Release/ggml-cpu-cannonlake.dll",
+        "bytes": 853504
+      },
+      {
+        "name": "Release/ggml-cpu-cascadelake.dll",
+        "bytes": 850944
+      },
+      {
+        "name": "Release/ggml-cpu-haswell.dll",
+        "bytes": 811008
+      },
+      {
+        "name": "Release/ggml-cpu-icelake.dll",
+        "bytes": 850944
+      },
+      {
+        "name": "Release/ggml-cpu-sandybridge.dll",
+        "bytes": 803328
+      },
+      {
+        "name": "Release/ggml-cpu-skylakex.dll",
+        "bytes": 852992
+      },
+      {
+        "name": "Release/ggml-cpu-sse42.dll",
+        "bytes": 790016
+      },
+      {
+        "name": "Release/ggml-cpu-x64.dll",
+        "bytes": 794112
+      },
+      {
+        "name": "Release/ggml.dll",
+        "bytes": 67584
+      },
+      {
+        "name": "Release/libopenblas.dll",
+        "bytes": 51126150
+      },
+      {
+        "name": "Release/main.exe",
+        "bytes": 27648
+      },
+      {
+        "name": "Release/parakeet-cli.exe",
+        "bytes": 372224
+      },
+      {
+        "name": "Release/parakeet-quantize.exe",
+        "bytes": 102912
+      },
+      {
+        "name": "Release/parakeet.dll",
+        "bytes": 581632
+      },
+      {
+        "name": "Release/SDL2.dll",
+        "bytes": 2500096
+      },
+      {
+        "name": "Release/stream.exe",
+        "bytes": 27648
+      },
+      {
+        "name": "Release/test-common-utf8.exe",
+        "bytes": 324608
+      },
+      {
+        "name": "Release/test-parakeet-full-diffusion.exe",
+        "bytes": 369664
+      },
+      {
+        "name": "Release/test-parakeet-full-gb1.exe",
+        "bytes": 366080
+      },
+      {
+        "name": "Release/test-parakeet-full-jfk.exe",
+        "bytes": 366080
+      },
+      {
+        "name": "Release/test-parakeet.exe",
+        "bytes": 354816
+      },
+      {
+        "name": "Release/test-vad-full.exe",
+        "bytes": 355328
+      },
+      {
+        "name": "Release/test-vad.exe",
+        "bytes": 354304
+      },
+      {
+        "name": "Release/wchess.exe",
+        "bytes": 178688
+      },
+      {
+        "name": "Release/whisper-bench.exe",
+        "bytes": 20480
+      },
+      {
+        "name": "Release/whisper-cli.exe",
+        "bytes": 479232
+      },
+      {
+        "name": "Release/whisper-command.exe",
+        "bytes": 176640
+      },
+      {
+        "name": "Release/whisper-lsp.exe",
+        "bytes": 180736
+      },
+      {
+        "name": "Release/whisper-quantize.exe",
+        "bytes": 111616
+      },
+      {
+        "name": "Release/whisper-server.exe",
+        "bytes": 725504
+      },
+      {
+        "name": "Release/whisper-stream.exe",
+        "bytes": 378368
+      },
+      {
+        "name": "Release/whisper-talk-llama.exe",
+        "bytes": 2557440
+      },
+      {
+        "name": "Release/whisper-vad-speech-segments.exe",
+        "bytes": 362496
+      },
+      {
+        "name": "Release/whisper.dll",
+        "bytes": 1368064
+      }
+    ]
+  },
+  {
+    "path": "D:\\DeepSeekHarness\\dsh-home\\profiles\\desktop\\node_modules\\dsh-bili-sum\\tools\\whisper-bin.zip",
+    "entries": [
+      {
+        "name": "Release/bench.exe",
+        "bytes": 27648
+      },
+      {
+        "name": "Release/command.exe",
+        "bytes": 27648
+      },
+      {
+        "name": "Release/ggml-base.dll",
+        "bytes": 666624
+      },
+      {
+        "name": "Release/ggml-blas.dll",
+        "bytes": 55296
+      },
+      {
+        "name": "Release/ggml-cpu-alderlake.dll",
+        "bytes": 809984
+      },
+      {
+        "name": "Release/ggml-cpu-cannonlake.dll",
+        "bytes": 853504
+      },
+      {
+        "name": "Release/ggml-cpu-cascadelake.dll",
+        "bytes": 850944
+      },
+      {
+        "name": "Release/ggml-cpu-haswell.dll",
+        "bytes": 811008
+      },
+      {
+        "name": "Release/ggml-cpu-icelake.dll",
+        "bytes": 850944
+      },
+      {
+        "name": "Release/ggml-cpu-sandybridge.dll",
+        "bytes": 803328
+      },
+      {
+        "name": "Release/ggml-cpu-skylakex.dll",
+        "bytes": 852992
+      },
+      {
+        "name": "Release/ggml-cpu-sse42.dll",
+        "bytes": 790016
+      },
+      {
+        "name": "Release/ggml-cpu-x64.dll",
+        "bytes": 794112
+      },
+      {
+        "name": "Release/ggml.dll",
+        "bytes": 67584
+      },
+      {
+        "name": "Release/libopenblas.dll",
+        "bytes": 51126150
+      },
+      {
+        "name": "Release/main.exe",
+        "bytes": 27648
+      },
+      {
+        "name": "Release/parakeet-cli.exe",
+        "bytes": 372224
+      },
+      {
+        "name": "Release/parakeet-quantize.exe",
+        "bytes": 102912
+      },
+      {
+        "name": "Release/parakeet.dll",
+        "bytes": 581632
+      },
+      {
+        "name": "Release/SDL2.dll",
+        "bytes": 2500096
+      },
+      {
+        "name": "Release/stream.exe",
+        "bytes": 27648
+      },
+      {
+        "name": "Release/test-common-utf8.exe",
+        "bytes": 324608
+      },
+      {
+        "name": "Release/test-parakeet-full-diffusion.exe",
+        "bytes": 369664
+      },
+      {
+        "name": "Release/test-parakeet-full-gb1.exe",
+        "bytes": 366080
+      },
+      {
+        "name": "Release/test-parakeet-full-jfk.exe",
+        "bytes": 366080
+      },
+      {
+        "name": "Release/test-parakeet.exe",
+        "bytes": 354816
+      },
+      {
+        "name": "Release/test-vad-full.exe",
+        "bytes": 355328
+      },
+      {
+        "name": "Release/test-vad.exe",
+        "bytes": 354304
+      },
+      {
+        "name": "Release/wchess.exe",
+        "bytes": 178688
+      },
+      {
+        "name": "Release/whisper-bench.exe",
+        "bytes": 20480
+      },
+      {
+        "name": "Release/whisper-cli.exe",
+        "bytes": 479232
+      },
+      {
+        "name": "Release/whisper-command.exe",
+        "bytes": 176640
+      },
+      {
+        "name": "Release/whisper-lsp.exe",
+        "bytes": 180736
+      },
+      {
+        "name": "Release/whisper-quantize.exe",
+        "bytes": 111616
+      },
+      {
+        "name": "Release/whisper-server.exe",
+        "bytes": 725504
+      },
+      {
+        "name": "Release/whisper-stream.exe",
+        "bytes": 378368
+      },
+      {
+        "name": "Release/whisper-talk-llama.exe",
+        "bytes": 2557440
+      },
+      {
+        "name": "Release/whisper-vad-speech-segments.exe",
+        "bytes": 362496
+      },
+      {
+        "name": "Release/whisper.dll",
+        "bytes": 1368064
+      }
+    ]
+  },
+  {
+    "path": "D:\\JetBrains\\IntelliJIdea2025.3\\plugins\\fullLine\\full-line-model-java-v2.zip",
+    "entries": [
+      {
+        "name": "java-v2-0.1.87-native-llama-bundle/flcc.json",
+        "bytes": 633
+      },
+      {
+        "name": "java-v2-0.1.87-native-llama-bundle/model.xml",
+        "bytes": 782
+      },
+      {
+        "name": "java-v2-0.1.87-native-llama-bundle/flcc.model",
+        "bytes": 68636608
+      },
+      {
+        "name": "java-v2-0.1.87-native-llama-bundle/flcc.bpe",
+        "bytes": 221207
+      }
+    ]
+  },
+  {
+    "path": "D:\\JetBrains\\IntelliJIdea2025.3\\plugins\\fullLine\\full-line-model-kotlin.zip",
+    "entries": [
+      {
+        "name": "kotlin-0.1.247-native-llama-bundle/flcc.json",
+        "bytes": 605
+      },
+      {
+        "name": "kotlin-0.1.247-native-llama-bundle/flcc.model",
+        "bytes": 68636608
+      },
+      {
+        "name": "kotlin-0.1.247-native-llama-bundle/model.xml",
+        "bytes": 706
+      },
+      {
+        "name": "kotlin-0.1.247-native-llama-bundle/flcc.bpe",
+        "bytes": 221782
+      }
+    ]
+  },
+  {
+    "path": "D:\\VIsualStudio\\Common7\\IDE\\CommonExtensions\\Microsoft\\ModelBuilder\\ItemTemplate\\CSharp\\1033\\Microsoft.ML.ModelBuilder.CSharpItemTemplate.zip",
+    "entries": [
+      {
+        "name": "ModelBuilderIcon.png",
+        "bytes": 2129
+      },
+      {
+        "name": "MLModel.mbconfig",
+        "bytes": 54
+      },
+      {
+        "name": "Microsoft.ML.ModelBuilder.CSharpItemTemplate.vstemplate",
+        "bytes": 1025
+      }
+    ]
+  },
+  {
+    "path": "D:\\VIsualStudio\\Common7\\IDE\\CommonExtensions\\Microsoft\\ModelBuilder\\ItemTemplate\\CSharp\\1033\\Microsoft.ML.ModelBuilder.WebItemTemplate.zip",
+    "entries": [
+      {
+        "name": "ModelBuilderIcon.png",
+        "bytes": 2129
+      },
+      {
+        "name": "MLModel.mbconfig",
+        "bytes": 54
+      },
+      {
+        "name": "Microsoft.ML.ModelBuilder.WebItemTemplate.vstemplate",
+        "bytes": 1043
+      }
+    ]
+  }
+]

@@ -1,0 +1,157 @@
+{
+  "snapshot_time": "2026-10-31T12:45:06.996733+08:00",
+  "files": 1965003,
+  "directories": 315424,
+  "candidates": 1411,
+  "added": [
+    {
+      "path": "D:\\DeepSeekHarness\\dsh-home\\dsh-ops\\bash-ipc\\9e19f6ec7e51948d40ebe2fc\\usr\\share\\vim\\vim92\\tutor\\tutor1.pt",
+      "bytes": 37094,
+      "extension": ".pt",
+      "reason": "weight_or_model_extension_candidate",
+      "is_file_symlink": false
+    },
+    {
+      "path": "D:\\DeepSeekHarness\\dsh-home\\bili-sum\\tools\\models\\ggml-small.bin",
+      "bytes": 487601967,
+      "extension": ".bin",
+      "reason": "generic_bin_candidate",
+      "is_file_symlink": false
+    },
+    {
+      "path": "D:\\DeepSeekHarness\\dsh-home\\dsh-ops\\bash-ipc\\19ae62b3c24f9df0b5aae89e\\usr\\share\\vim\\vim92\\tutor\\tutor1.pt",
+      "bytes": 37094,
+      "extension": ".pt",
+      "reason": "weight_or_model_extension_candidate",
+      "is_file_symlink": false
+    },
+    {
+      "path": "D:\\DeepSeekHarness\\dsh-home\\profiles\\desktop\\node_modules\\dsh-bili-sum\\tools\\whisper-bin.zip",
+      "bytes": 20981386,
+      "extension": ".zip",
+      "reason": "uninspected_archive_candidate",
+      "is_file_symlink": false
+    },
+    {
+      "path": "D:\\DeepSeekHarness\\dsh-home\\profiles\\desktop\\node_modules\\@dsh-ops\\bash-win32-x64\\usr\\share\\vim\\vim92\\tutor\\tutor1.pt",
+      "bytes": 37094,
+      "extension": ".pt",
+      "reason": "weight_or_model_extension_candidate",
+      "is_file_symlink": false
+    },
+    {
+      "path": "D:\\DeepSeekHarness\\dsh-home\\bili-sum\\tools\\whisper-bin.zip",
+      "bytes": 20981386,
+      "extension": ".zip",
+      "reason": "uninspected_archive_candidate",
+      "is_file_symlink": false
+    },
+    {
+      "path": "D:\\DeepSeekHarness\\dsh-home\\profiles\\desktop\\node_modules\\dsh-bili-sum\\tools\\models\\ggml-silero-v6.2.0.bin",
+      "bytes": 885098,
+      "extension": ".bin",
+      "reason": "generic_bin_candidate",
+      "is_file_symlink": false
+    },
+    {
+      "path": "D:\\DeepSeekHarness\\dsh-home\\bili-sum\\tools\\models\\ggml-silero-v6.2.0.bin",
+      "bytes": 885098,
+      "extension": ".bin",
+      "reason": "generic_bin_candidate",
+      "is_file_symlink": false
+    },
+    {
+      "path": "D:\\DeepSeekHarness\\dsh-home\\dsh-ops\\shells\\bash\\2.56.0.2\\usr\\share\\vim\\vim92\\tutor\\tutor1.pt",
+      "bytes": 37094,
+      "extension": ".pt",
+      "reason": "weight_or_model_extension_candidate",
+      "is_file_symlink": false
+    },
+    {
+      "path": "D:\\DeepSeekHarness\\dsh-home\\profiles\\desktop\\node_modules\\dsh-bili-sum\\tools\\models\\ggml-small.bin",
+      "bytes": 487601967,
+      "extension": ".bin",
+      "reason": "generic_bin_candidate",
+      "is_file_symlink": false
+    }
+  ],
+  "removed": [
+    {
+      "path": "D:\\HermesAgent\\Hermes Agent CN Desktop\\data\\dsh-home\\bili-sum\\tools\\models\\ggml-small.bin",
+      "bytes": 487601967,
+      "extension": ".bin",
+      "reason": "generic_bin_candidate",
+      "is_file_symlink": false
+    },
+    {
+      "path": "D:\\HermesAgent\\Hermes Agent CN Desktop\\data\\dsh-home\\dsh-ops\\bash-ipc\\19ae62b3c24f9df0b5aae89e\\usr\\share\\vim\\vim92\\tutor\\tutor1.pt",
+      "bytes": 37094,
+      "extension": ".pt",
+      "reason": "weight_or_model_extension_candidate",
+      "is_file_symlink": false
+    },
+    {
+      "path": "D:\\HermesAgent\\Hermes Agent CN Desktop\\data\\dsh-home\\profiles\\desktop\\node_modules\\dsh-bili-sum\\tools\\whisper-bin.zip",
+      "bytes": 20981386,
+      "extension": ".zip",
+      "reason": "uninspected_archive_candidate",
+      "is_file_symlink": false
+    },
+    {
+      "path": "C:\\Users\\pc\\AppData\\Local\\Microsoft\\Edge\\User Data\\Typosquatting\\2026.10.28.1\\typosquatting_list.pb",
+      "bytes": 1455382,
+      "extension": ".pb",
+      "reason": "weight_or_model_extension_candidate",
+      "is_file_symlink": false
+    },
+    {
+      "path": "D:\\HermesAgent\\Hermes Agent CN Desktop\\data\\dsh-home\\bili-sum\\tools\\whisper-bin.zip",
+      "bytes": 20981386,
+      "extension": ".zip",
+      "reason": "uninspected_archive_candidate",
+      "is_file_symlink": false
+    },
+    {
+      "path": "D:\\HermesAgent\\Hermes Agent CN Desktop\\data\\dsh-home\\dsh-ops\\shells\\bash\\2.56.0.2\\usr\\share\\vim\\vim92\\tutor\\tutor1.pt",
+      "bytes": 37094,
+      "extension": ".pt",
+      "reason": "weight_or_model_extension_candidate",
+      "is_file_symlink": false
+    },
+    {
+      "path": "D:\\HermesAgent\\Hermes Agent CN Desktop\\data\\dsh-home\\profiles\\desktop\\node_modules\\dsh-bili-sum\\tools\\models\\ggml-small.bin",
+      "bytes": 487601967,
+      "extension": ".bin",
+      "reason": "generic_bin_candidate",
+      "is_file_symlink": false
+    },
+    {
+      "path": "D:\\HermesAgent\\Hermes Agent CN Desktop\\data\\dsh-home\\profiles\\desktop\\node_modules\\@dsh-ops\\bash-win32-x64\\usr\\share\\vim\\vim92\\tutor\\tutor1.pt",
+      "bytes": 37094,
+      "extension": ".pt",
+      "reason": "weight_or_model_extension_candidate",
+      "is_file_symlink": false
+    },
+    {
+      "path": "D:\\HermesAgent\\Hermes Agent CN Desktop\\data\\dsh-home\\profiles\\desktop\\node_modules\\dsh-bili-sum\\tools\\models\\ggml-silero-v6.2.0.bin",
+      "bytes": 885098,
+      "extension": ".bin",
+      "reason": "generic_bin_candidate",
+      "is_file_symlink": false
+    },
+    {
+      "path": "D:\\HermesAgent\\Hermes Agent CN Desktop\\data\\dsh-home\\bili-sum\\tools\\models\\ggml-silero-v6.2.0.bin",
+      "bytes": 885098,
+      "extension": ".bin",
+      "reason": "generic_bin_candidate",
+      "is_file_symlink": false
+    }
+  ],
+  "runtimes": [
+    "D:\\AdobE\\VideoCaptioner\\resource\\bin\\Faster-Whisper-XXL\\faster-whisper-xxl.exe",
+    "D:\\DeepSeekHarness\\dsh-home\\bili-sum\\tools\\whisper\\Release\\whisper-cli.exe",
+    "D:\\DeepSeekHarness\\dsh-home\\bili-sum\\tools\\whisper\\Release\\whisper-server.exe",
+    "D:\\DeepSeekHarness\\dsh-home\\profiles\\desktop\\node_modules\\dsh-bili-sum\\tools\\whisper\\Release\\whisper-cli.exe",
+    "D:\\DeepSeekHarness\\dsh-home\\profiles\\desktop\\node_modules\\dsh-bili-sum\\tools\\whisper\\Release\\whisper-server.exe"
+  ]
+}

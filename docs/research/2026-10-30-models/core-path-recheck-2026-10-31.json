@@ -1,0 +1,134 @@
+[
+  {
+    "path": "C:\\Users\\pc\\.rembg\\models\\bria-rmbg\\bria-rmbg.onnx",
+    "exists_now": true
+  },
+  {
+    "path": "C:\\Users\\pc\\.u2net\\u2net.onnx",
+    "exists_now": true
+  },
+  {
+    "path": "D:\\AdobE\\VideoCaptioner\\AppData\\models\\faster-whisper-large-v2\\model.bin",
+    "exists_now": true
+  },
+  {
+    "path": "D:\\AdobE\\VideoCaptioner\\resource\\bin\\Faster-Whisper-XXL\\_xxl_data\\faster_whisper\\assets\\Kim_Vocal_2.onnx",
+    "exists_now": true
+  },
+  {
+    "path": "D:\\AdobE\\VideoCaptioner\\resource\\bin\\Faster-Whisper-XXL\\_xxl_data\\faster_whisper\\assets\\pyannote_vad_v3.bin",
+    "exists_now": true
+  },
+  {
+    "path": "D:\\AdobE\\VideoCaptioner\\resource\\bin\\Faster-Whisper-XXL\\_xxl_data\\faster_whisper\\assets\\pyannote_vad_v3.onnx",
+    "exists_now": true
+  },
+  {
+    "path": "D:\\AdobE\\VideoCaptioner\\resource\\bin\\Faster-Whisper-XXL\\_xxl_data\\faster_whisper\\assets\\pyannote_wespeaker-voxceleb-resnet34-LM.bin",
+    "exists_now": true
+  },
+  {
+    "path": "D:\\AdobE\\VideoCaptioner\\resource\\bin\\Faster-Whisper-XXL\\_xxl_data\\faster_whisper\\assets\\silero_decoder_v5.onnx",
+    "exists_now": true
+  },
+  {
+    "path": "D:\\AdobE\\VideoCaptioner\\resource\\bin\\Faster-Whisper-XXL\\_xxl_data\\faster_whisper\\assets\\silero_encoder_v5.onnx",
+    "exists_now": true
+  },
+  {
+    "path": "D:\\AdobE\\VideoCaptioner\\resource\\bin\\Faster-Whisper-XXL\\_xxl_data\\faster_whisper\\assets\\silero_vad.onnx",
+    "exists_now": true
+  },
+  {
+    "path": "D:\\AdobE\\VideoCaptioner\\resource\\bin\\Faster-Whisper-XXL\\_xxl_data\\faster_whisper\\assets\\wespeaker_voxceleb_resnet34_LM.onnx",
+    "exists_now": true
+  },
+  {
+    "path": "D:\\AdobE\\VideoCaptioner\\resource\\bin\\Faster-Whisper-XXL\\_xxl_data\\faster_whisper\\assets\\silero_v3\\files\\silero_vad.onnx",
+    "exists_now": true
+  },
+  {
+    "path": "D:\\AdobE\\VideoCaptioner\\resource\\bin\\Faster-Whisper-XXL\\_xxl_data\\faster_whisper\\assets\\silero_v4\\files\\silero_vad.onnx",
+    "exists_now": true
+  },
+  {
+    "path": "D:\\AdobE\\VideoCaptioner\\resource\\bin\\Faster-Whisper-XXL\\_xxl_data\\faster_whisper\\assets\\silero_v5\\files\\silero_vad.onnx",
+    "exists_now": true
+  },
+  {
+    "path": "D:\\AI-TooLbox\\Vocal-BGM-Filter\\Ultimate Vocal Remover\\models\\MDX_Net_Models\\Kim_Vocal_2.onnx",
+    "exists_now": true
+  },
+  {
+    "path": "D:\\AI-TooLbox\\Vocal-BGM-Filter\\Ultimate Vocal Remover\\models\\MDX_Net_Models\\UVR-MDX-NET-Inst_HQ_3.onnx",
+    "exists_now": true
+  },
+  {
+    "path": "D:\\AI-TooLbox\\Vocal-BGM-Filter\\Ultimate Vocal Remover\\models\\VR_Models\\1_HP-UVR.pth",
+    "exists_now": true
+  },
+  {
+    "path": "D:\\AI-TooLbox\\Vocal-BGM-Filter\\Ultimate Vocal Remover\\models\\VR_Models\\UVR-DeNoise-Lite.pth",
+    "exists_now": true
+  },
+  {
+    "path": "D:\\GitRepository\\BiliLiveCut\\.venv\\Lib\\site-packages\\faster_whisper\\assets\\silero_vad_v6.onnx",
+    "exists_now": true
+  },
+  {
+    "path": "D:\\HermesAgent\\Hermes Agent CN Desktop\\data\\dsh-home\\bili-sum\\tools\\models\\ggml-silero-v6.2.0.bin",
+    "exists_now": false
+  },
+  {
+    "path": "D:\\HermesAgent\\Hermes Agent CN Desktop\\data\\dsh-home\\bili-sum\\tools\\models\\ggml-small.bin",
+    "exists_now": false
+  },
+  {
+    "path": "D:\\HermesAgent\\Hermes Agent CN Desktop\\data\\dsh-home\\profiles\\desktop\\node_modules\\dsh-bili-sum\\tools\\models\\ggml-silero-v6.2.0.bin",
+    "exists_now": false
+  },
+  {
+    "path": "D:\\HermesAgent\\Hermes Agent CN Desktop\\data\\dsh-home\\profiles\\desktop\\node_modules\\dsh-bili-sum\\tools\\models\\ggml-small.bin",
+    "exists_now": false
+  },
+  {
+    "path": "D:\\HermesAgent\\Hermes Agent CN Desktop\\data\\versions\\0.21.0-cn.18\\_internal\\faster_whisper\\assets\\silero_vad_v6.onnx",
+    "exists_now": true
+  },
+  {
+    "path": "D:\\ZLKY-AllINone\\AnaCondaPack\\Lib\\site-packages\\faster_whisper\\assets\\silero_vad_v6.onnx",
+    "exists_now": true
+  },
+  {
+    "path": "G:\\AI\\ComfyUI\\models\\diffusion_models\\anima-aesthetic-v1.1.safetensors",
+    "exists_now": true
+  },
+  {
+    "path": "G:\\AI\\ComfyUI\\models\\diffusion_models\\anima-base-v1.0.safetensors",
+    "exists_now": true
+  },
+  {
+    "path": "G:\\AI\\ComfyUI\\models\\diffusion_models\\flux-2-klein-4b.safetensors",
+    "exists_now": true
+  },
+  {
+    "path": "G:\\AI\\ComfyUI\\models\\loras\\anima-turbo-lora-v0.2.safetensors",
+    "exists_now": true
+  },
+  {
+    "path": "G:\\AI\\ComfyUI\\models\\text_encoders\\qwen_3_06b_base.safetensors",
+    "exists_now": true
+  },
+  {
+    "path": "G:\\AI\\ComfyUI\\models\\text_encoders\\qwen_3_4b.safetensors",
+    "exists_now": true
+  },
+  {
+    "path": "G:\\AI\\ComfyUI\\models\\vae\\flux2-vae.safetensors",
+    "exists_now": true
+  },
+  {
+    "path": "G:\\AI\\ComfyUI\\models\\vae\\qwen_image_vae.safetensors",
+    "exists_now": true
+  }
+]

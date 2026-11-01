@@ -1,0 +1,68 @@
+{
+  "records": [
+    {
+      "name": "srt_parser_basic",
+      "kind": "passed",
+      "evidence": "PASS"
+    },
+    {
+      "name": "late_subtitle_overwrites_new_task",
+      "kind": "confirmed",
+      "evidence": {
+        "current": "B",
+        "rendered": "A.srt"
+      }
+    },
+    {
+      "name": "late_exports_mixed_task_links",
+      "kind": "confirmed",
+      "evidence": {
+        "expected": "/api/tasks/A/exports/A.mp4",
+        "actual": "/api/tasks/B/exports/A.mp4"
+      }
+    },
+    {
+      "name": "auto_danmaku_overwrites_explicit",
+      "kind": "confirmed",
+      "evidence": {
+        "before": "explicit-user-choice.xml",
+        "after": "auto.xml"
+      }
+    },
+    {
+      "name": "unchecked_accurate_not_sent",
+      "kind": "confirmed",
+      "evidence": {
+        "sent": {
+          "axle_ids": [
+            1
+          ]
+        },
+        "impact": "server accurate=true setting still applies"
+      }
+    },
+    {
+      "name": "tsv_unescaped_fields",
+      "kind": "confirmed",
+      "evidence": {
+        "expectedRows": 2,
+        "actualRows": 3,
+        "expectedColumns": 6,
+        "actualColumns": 6
+      }
+    },
+    {
+      "name": "drive_root_dirof_invalid_absolute",
+      "kind": "confirmed",
+      "evidence": {
+        "input": "D:\\video.mp4",
+        "actual": "D:"
+      }
+    },
+    {
+      "name": "frontend_static_ids",
+      "kind": "passed",
+      "evidence": "PASS"
+    }
+  ]
+}

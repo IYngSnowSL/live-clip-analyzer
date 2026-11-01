@@ -1,0 +1,250 @@
+{
+  "check_date": "2026-10-30",
+  "source_commit": "be4b41f",
+  "records": [
+    {
+      "name": "python_js_syntax",
+      "kind": "passed",
+      "evidence": "PASS"
+    },
+    {
+      "name": "full_mock_pipeline",
+      "kind": "passed",
+      "evidence": {
+        "status": "done",
+        "axles": 1,
+        "subtitle_BOM": true,
+        "csv_BOM": true,
+        "video_range": 206,
+        "mock_routes": [
+          "/v1/audio/transcriptions",
+          "/v1/chat/completions"
+        ]
+      }
+    },
+    {
+      "name": "partial_review_invalid_range",
+      "kind": "confirmed",
+      "evidence": {
+        "http": 200,
+        "review_start": 30.0,
+        "end": 24.0
+      }
+    },
+    {
+      "name": "missing_axle_review_success",
+      "kind": "confirmed",
+      "evidence": {
+        "http": 200
+      }
+    },
+    {
+      "name": "export_metadata_loses_fractional_times",
+      "kind": "confirmed",
+      "evidence": {
+        "before": [
+          1.25,
+          20.75
+        ],
+        "after": [
+          1,
+          20
+        ]
+      }
+    },
+    {
+      "name": "real_ffmpeg_accurate_export",
+      "kind": "passed",
+      "evidence": {
+        "status": "ok",
+        "bytes": 130345
+      }
+    },
+    {
+      "name": "video_range_reads_entire_remainder",
+      "kind": "confirmed",
+      "evidence": {
+        "body_bytes": 1048576,
+        "streaming": false
+      }
+    },
+    {
+      "name": "batch_partial_create_on_error",
+      "kind": "confirmed",
+      "evidence": {
+        "http": 400,
+        "new_tasks": 1,
+        "started": 1
+      }
+    },
+    {
+      "name": "directory_accepted_as_video",
+      "kind": "confirmed",
+      "evidence": {
+        "http": 200
+      }
+    },
+    {
+      "name": "connection_missing_content_type",
+      "kind": "measurement",
+      "evidence": {
+        "http": 422,
+        "response": "{\"detail\":[{\"type\":\"model_attributes_type\",\"loc\":[\"body\"],\"msg\":\"Input should be a valid dictionary or object to extract fields from\",\"input\":\"{\\\"kind\\\": \\\"global\\\", \\\"base_url\\\": \\\"http://127.0.0.1:1102\\\", \\\"api_key\\\": \\\"\\\"}\"}]}"
+      }
+    },
+    {
+      "name": "connection_test_implicit_key_arbitrary_url",
+      "kind": "confirmed",
+      "evidence": {
+        "http": 200,
+        "origin_checked": false,
+        "saved_fake_key_forwarded": true,
+        "browser_exploit_not_tested": true
+      }
+    },
+    {
+      "name": "config_key_isolation",
+      "kind": "passed",
+      "evidence": "omitted/masked/empty semantics PASS"
+    },
+    {
+      "name": "invalid_config_persisted",
+      "kind": "confirmed",
+      "evidence": {
+        "http": 200,
+        "saved_values": {
+          "base_url": "http://127.0.0.1:1102/v1",
+          "api_key": "[redacted]",
+          "vision_model": "gpt-4o",
+          "llm_model": "gpt-4o-mini",
+          "asr_model": "whisper-1",
+          "llm_base_url": "",
+          "llm_api_key": "",
+          "vision_base_url": "",
+          "vision_api_key": "",
+          "asr_base_url": "",
+          "asr_api_key": "",
+          "asr_engine": "invalid",
+          "local_model_path": "D:\\AdobE\\VideoCaptioner\\AppData\\models\\faster-whisper-large-v2",
+          "subtitle_max_chars": -1.0,
+          "target_min_seconds": -1.0,
+          "target_max_seconds": 0.0,
+          "export_accurate": false,
+          "has_api_key": true
+        }
+      }
+    },
+    {
+      "name": "duplicate_queued_reaxle",
+      "kind": "confirmed",
+      "evidence": {
+        "two_tasks_scheduled": true,
+        "db_status": "done"
+      }
+    },
+    {
+      "name": "reaxle_tracker_loses_active_task",
+      "kind": "confirmed",
+      "evidence": {
+        "new_task_running": true,
+        "tracked": false
+      }
+    },
+    {
+      "name": "length_target_not_enforced",
+      "kind": "confirmed",
+      "evidence": {
+        "target_max": 60,
+        "actual": [
+          {
+            "start": 0,
+            "end": 300,
+            "title": "A",
+            "reason": "A",
+            "score": 8
+          }
+        ]
+      }
+    },
+    {
+      "name": "hard_limit_overridden",
+      "kind": "confirmed",
+      "evidence": {
+        "hard_max": 3600,
+        "actual_end": 4000
+      }
+    },
+    {
+      "name": "peak_outside_axle",
+      "kind": "confirmed",
+      "evidence": {
+        "start": 0,
+        "end": 24,
+        "peaks": [
+          {
+            "t": 30.0,
+            "count": 5
+          }
+        ]
+      }
+    },
+    {
+      "name": "invalid_llm_score_crashes",
+      "kind": "confirmed",
+      "evidence": "could not convert string to float: 'high'"
+    },
+    {
+      "name": "partial_llm_failure_silent",
+      "kind": "confirmed",
+      "evidence": {
+        "surviving_points": 1,
+        "exception": false
+      }
+    },
+    {
+      "name": "local_retry_retranscribes_completed",
+      "kind": "confirmed",
+      "evidence": {
+        "executable_inputs_per_attempt": [
+          [
+            "chunk_0000.mp3",
+            "chunk_0001.mp3"
+          ],
+          [
+            "chunk_0000.mp3",
+            "chunk_0001.mp3"
+          ]
+        ]
+      }
+    },
+    {
+      "name": "mp3_offset_measurement",
+      "kind": "measurement",
+      "evidence": {
+        "durations": [
+          10.044,
+          10.044,
+          10.044,
+          5.785063
+        ],
+        "last_offset_actual": 30.132,
+        "last_offset_expected": 30,
+        "drift_seconds": 0.13200000000000145
+      }
+    },
+    {
+      "name": "audio_tail_less_than_one_second_dropped",
+      "kind": "confirmed",
+      "evidence": {
+        "duration": 10.5,
+        "chunk_seconds": 10,
+        "chunks": 1
+      }
+    },
+    {
+      "name": "real_config_unchanged_after_rerun",
+      "kind": "passed",
+      "evidence": "SHA256 comparison PASS"
+    }
+  ]
+}

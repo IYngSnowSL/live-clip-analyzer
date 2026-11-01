@@ -1,0 +1,144 @@
+[
+  {
+    "path": "C:\\Users\\pc\\AppData\\Roaming\\liteav\\oopz\\new_enhance\\12.0.1.0\\SuperNoiseReduction\\liteav_ains_model_files.zip",
+    "entries": [
+      {
+        "name": "ncnn.sign.en",
+        "bytes": 168
+      },
+      {
+        "name": "__MACOSX/._ncnn.sign.en",
+        "bytes": 218
+      },
+      {
+        "name": "tap_ains_model.liteavbin",
+        "bytes": 851296
+      },
+      {
+        "name": "__MACOSX/._tap_ains_model.liteavbin",
+        "bytes": 218
+      },
+      {
+        "name": "tap_ains_model.liteavparams",
+        "bytes": 9808
+      },
+      {
+        "name": "__MACOSX/._tap_ains_model.liteavparams",
+        "bytes": 218
+      }
+    ]
+  },
+  {
+    "path": "C:\\Users\\pc\\AppData\\Roaming\\liteav\\oopz\\new_enhance\\12.0.1.0\\VoiceProtection\\liteav_ains_model_files.zip",
+    "entries": [
+      {
+        "name": "ncnn.sign.en",
+        "bytes": 169
+      },
+      {
+        "name": "__MACOSX/._ncnn.sign.en",
+        "bytes": 218
+      },
+      {
+        "name": "tap_ains_model.liteavbin",
+        "bytes": 851296
+      },
+      {
+        "name": "__MACOSX/._tap_ains_model.liteavbin",
+        "bytes": 218
+      },
+      {
+        "name": "tap_ains_model.liteavparams",
+        "bytes": 9808
+      },
+      {
+        "name": "__MACOSX/._tap_ains_model.liteavparams",
+        "bytes": 218
+      }
+    ]
+  },
+  {
+    "path": "D:\\HermesAgent\\Hermes Agent CN Desktop\\data\\dsh-home\\bili-sum\\tools\\whisper-bin.zip",
+    "error_type": "FileNotFoundError"
+  },
+  {
+    "path": "D:\\HermesAgent\\Hermes Agent CN Desktop\\data\\dsh-home\\profiles\\desktop\\node_modules\\dsh-bili-sum\\tools\\whisper-bin.zip",
+    "error_type": "FileNotFoundError"
+  },
+  {
+    "path": "D:\\JetBrains\\IntelliJIdea2025.3\\plugins\\fullLine\\full-line-model-java-v2.zip",
+    "entries": [
+      {
+        "name": "java-v2-0.1.87-native-llama-bundle/flcc.json",
+        "bytes": 633
+      },
+      {
+        "name": "java-v2-0.1.87-native-llama-bundle/model.xml",
+        "bytes": 782
+      },
+      {
+        "name": "java-v2-0.1.87-native-llama-bundle/flcc.model",
+        "bytes": 68636608
+      },
+      {
+        "name": "java-v2-0.1.87-native-llama-bundle/flcc.bpe",
+        "bytes": 221207
+      }
+    ]
+  },
+  {
+    "path": "D:\\JetBrains\\IntelliJIdea2025.3\\plugins\\fullLine\\full-line-model-kotlin.zip",
+    "entries": [
+      {
+        "name": "kotlin-0.1.247-native-llama-bundle/flcc.json",
+        "bytes": 605
+      },
+      {
+        "name": "kotlin-0.1.247-native-llama-bundle/flcc.model",
+        "bytes": 68636608
+      },
+      {
+        "name": "kotlin-0.1.247-native-llama-bundle/model.xml",
+        "bytes": 706
+      },
+      {
+        "name": "kotlin-0.1.247-native-llama-bundle/flcc.bpe",
+        "bytes": 221782
+      }
+    ]
+  },
+  {
+    "path": "D:\\VIsualStudio\\Common7\\IDE\\CommonExtensions\\Microsoft\\ModelBuilder\\ItemTemplate\\CSharp\\1033\\Microsoft.ML.ModelBuilder.CSharpItemTemplate.zip",
+    "entries": [
+      {
+        "name": "ModelBuilderIcon.png",
+        "bytes": 2129
+      },
+      {
+        "name": "MLModel.mbconfig",
+        "bytes": 54
+      },
+      {
+        "name": "Microsoft.ML.ModelBuilder.CSharpItemTemplate.vstemplate",
+        "bytes": 1025
+      }
+    ]
+  },
+  {
+    "path": "D:\\VIsualStudio\\Common7\\IDE\\CommonExtensions\\Microsoft\\ModelBuilder\\ItemTemplate\\CSharp\\1033\\Microsoft.ML.ModelBuilder.WebItemTemplate.zip",
+    "entries": [
+      {
+        "name": "ModelBuilderIcon.png",
+        "bytes": 2129
+      },
+      {
+        "name": "MLModel.mbconfig",
+        "bytes": 54
+      },
+      {
+        "name": "Microsoft.ML.ModelBuilder.WebItemTemplate.vstemplate",
+        "bytes": 1043
+      }
+    ]
+  }
+]

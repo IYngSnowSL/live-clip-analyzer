@@ -1,0 +1,75 @@
+{
+  "captured_at": "2026-10-30T21:31:17.413586+08:00",
+  "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+  "logical_cpus": 12,
+  "memory_total_bytes": 34164097024,
+  "memory_available_bytes": 5187424256,
+  "model_path_environment": {
+    "OLLAMA_MODELS": null,
+    "HF_HOME": null,
+    "HF_HUB_CACHE": null,
+    "HUGGINGFACE_HUB_CACHE": null,
+    "TRANSFORMERS_CACHE": null,
+    "TORCH_HOME": null,
+    "MODELSCOPE_CACHE": null,
+    "LMSTUDIO_HOME": null,
+    "GPT4ALL_MODEL_PATH": null,
+    "JAN_DATA_FOLDER": null
+  },
+  "runtimes_on_path": {
+    "ollama": null,
+    "llama-server": null,
+    "llama-cli": null,
+    "lms": null,
+    "faster-whisper-xxl": null,
+    "ffmpeg": "D:\\ffmpeg\\ffmpeg-master-latest-win64-gpl-shared\\bin\\ffmpeg.EXE"
+  },
+  "project": {
+    "llm_model": "deepseek-ai/DeepSeek-V4-Flash",
+    "asr_remote_model": "Qwen/Qwen3-ASR-1.7B",
+    "vision_reserved_model": "deepseek-ai/DeepSeek-OCR",
+    "asr": {
+      "engine": "local",
+      "local_model_path": "D:\\AdobE\\VideoCaptioner\\AppData\\models\\faster-whisper-large-v2",
+      "local_whisper_bin": "",
+      "local_device": "cuda",
+      "local_compute_type": "default",
+      "local_batched": true,
+      "local_fallback_cpu": false
+    },
+    "llm_base_url_is_explicit": false
+  },
+  "source_hashes": {
+    "app\\config.py": "60e510b86ab4debd9777b01254c52a85b15a2f72cce9c0d197df0e1067fca2df",
+    "app\\database.py": "933e2273d3cd3b7f350f131bd8afc5e61dba85f1a06dc99428bdbc363aebc4ea",
+    "app\\main.py": "f8a98269f7a389a4c01feecfd6e73c458ccabf44ff9a698820829e35794d3388",
+    "app\\models.py": "7c76ef639391317d55e4a77508aebe929239a3c51fab203237ab4cde6c1d3301",
+    "app\\__init__.py": "d338f7c541c8d04f0b586a62c9bfd87a14fa5bdb0fd83763a18788ac4024058e",
+    "app\\api\\axles.py": "e615c33822485486f2b01e7132139dcdc42c786d166caf05d37e999491053ac8",
+    "app\\api\\config.py": "54ab1f578579d06e8a8cb331703da9f1f3e18dd793d3df97b240667c7222763d",
+    "app\\api\\export.py": "b998a745228a30b3b6100d721960f647756156be686160f914345182d35d7562",
+    "app\\api\\files.py": "78a022b03bff90759afaa51fef1e1f2c4dd4975cdeb22048ba31aba3d68ee31a",
+    "app\\api\\tasks.py": "41dbd1d23d6bf3e760d14eb17ab0dd88aa908fb2d646d3d48bd47569dc02a49c",
+    "app\\api\\__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "app\\services\\ai_client.py": "dead07a37ec08bfa61a4891e440022c185355bdb2c9be73405fa006d5fe11f8b",
+    "app\\services\\asr.py": "2797024c27b737d70318dad3214e6336af93fdd1cc11de13d80817314021722d",
+    "app\\services\\axle.py": "5e40ba843339afd310ee0e7de0caf7f4aa39811315903ef7cf6e2d6936b5e566",
+    "app\\services\\danmaku.py": "584d56a21a65221ab12740a872a1c4c1792d7ede49fef70b442ab88d65b1dc41",
+    "app\\services\\exporter.py": "f21234382a40979d60e8f10053801a06887bec37cc45827d78f39a1dbb9af6ed",
+    "app\\services\\ffmpeg_utils.py": "c434d01bc19fbd92f38481c0858f3236266abee1748843b2453c8cad12d8d326",
+    "app\\services\\local_asr.py": "12493be08d60d9c6b7d1aea7353c9bcc725f5de2638d851a5e67c6dddf38acf2",
+    "app\\services\\text_convert.py": "6162d6f274637cca64ef97d6f889c9f2b53678515b602edf5c9cf205b073ea6c",
+    "app\\services\\__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "app\\web\\app.js": "614a9d12078cc628aa54eaf52ce9b2563f2a155f4bfbd5bf4c937c9c09406094",
+    "app\\web\\index.html": "92791e80b06adb2164843dbb98a7cb556afc30fb1b5fc2bc0c1d677bef7f280c",
+    "app\\web\\preview.html": "7da4943aa523c375cc5ee98c3a52b240df2087fa26026b78004c14140cbf225f",
+    "app\\web\\style.css": "047e92874d9f4bea62d096a6a9da83ade6457c355d1163ac626ad558a06a04a8",
+    "app\\workers\\task_runner.py": "33b457c5ebc2f3f05f23d4ecaecddb6537cb8e1e04a19d0a2331f1f3d0bb995a",
+    "app\\workers\\__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "config_hashes": {
+    "config.yaml": "9f81a22b5997ddac7021a42c8480970140136450deda457701caf167ecf5b593",
+    "config.local.yaml": "f4a376a3b65b968c0d19011892fee4906f9dfc98f8a2f4988cfecae01cdcb775"
+  },
+  "gpu_csv": "NVIDIA GeForce RTX 2060 SUPER, 8192 MiB, 3788 MiB, 4219 MiB, 610.88"
+}

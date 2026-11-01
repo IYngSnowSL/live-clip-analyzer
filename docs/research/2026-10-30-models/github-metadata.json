@@ -1,0 +1,806 @@
+{
+  "captured_at": "2026-10-30T21:29:12.502184+08:00",
+  "auth": "anonymous public API; no credentials",
+  "repos": [
+    {
+      "requested_repo": "QwenLM/Qwen3.5",
+      "full_name": "QwenLM/Qwen3.8",
+      "html_url": "https://github.com/QwenLM/Qwen3.8",
+      "description": "Qwen3.8 is the large language model series developed by Qwen team, Alibaba Group.",
+      "stargazers_count": 4349,
+      "forks_count": 338,
+      "open_issues_count": 7,
+      "language": null,
+      "license": {
+        "key": "apache-2.0",
+        "name": "Apache License 2.0",
+        "spdx_id": "Apache-2.0",
+        "url": "https://api.github.com/licenses/apache-2.0",
+        "node_id": "MDc6TGljZW5zZTI="
+      },
+      "pushed_at": "2026-08-17T05:17:40Z",
+      "archived": false,
+      "default_branch": "main",
+      "topics": []
+    },
+    {
+      "requested_repo": "QwenLM/Qwen3-ASR",
+      "full_name": "QwenLM/Qwen3-ASR",
+      "html_url": "https://github.com/QwenLM/Qwen3-ASR",
+      "description": "Qwen3-ASR is an open-source series of ASR models developed by the Qwen team at Alibaba Cloud, supporting stable multilingual speech/music/song recognition, language detection and timestamp prediction.",
+      "stargazers_count": 3797,
+      "forks_count": 363,
+      "open_issues_count": 27,
+      "language": "Python",
+      "license": {
+        "key": "apache-2.0",
+        "name": "Apache License 2.0",
+        "spdx_id": "Apache-2.0",
+        "url": "https://api.github.com/licenses/apache-2.0",
+        "node_id": "MDc6TGljZW5zZTI="
+      },
+      "pushed_at": "2026-06-26T08:20:17Z",
+      "archived": false,
+      "default_branch": "main",
+      "topics": []
+    },
+    {
+      "requested_repo": "FunAudioLLM/SenseVoice",
+      "full_name": "QwenAudio/SenseVoice",
+      "html_url": "https://github.com/QwenAudio/SenseVoice",
+      "description": "Open-source SenseVoiceSmall model for Mandarin, Cantonese, English, Japanese, and Korean ASR, language ID, emotion recognition, and audio event detection.",
+      "stargazers_count": 9635,
+      "forks_count": 843,
+      "open_issues_count": 13,
+      "language": "C",
+      "license": {
+        "key": "mit",
+        "name": "MIT License",
+        "spdx_id": "MIT",
+        "url": "https://api.github.com/licenses/mit",
+        "node_id": "MDc6TGljZW5zZTEz"
+      },
+      "pushed_at": "2026-09-30T10:22:01Z",
+      "archived": false,
+      "default_branch": "main",
+      "topics": [
+        "asr",
+        "audio-analysis",
+        "audio-event-detection",
+        "cantonese",
+        "cross-lingual",
+        "emotion-detection",
+        "funasr",
+        "language-identification",
+        "llama-cpp",
+        "multilingual",
+        "multilingual-asr",
+        "pytorch",
+        "sensevoice",
+        "speech-emotion-recognition",
+        "speech-recognition",
+        "speech-to-text",
+        "speech-understanding",
+        "transcription",
+        "voice-ai",
+        "whisper-alternative"
+      ]
+    },
+    {
+      "requested_repo": "modelscope/FunASR",
+      "full_name": "modelscope/FunASR",
+      "html_url": "https://github.com/modelscope/FunASR",
+      "description": "Open-source speech recognition toolkit for training, inference, streaming ASR, VAD, punctuation, speaker diarization pipelines, and OpenAI-compatible/MCP serving.",
+      "stargazers_count": 20886,
+      "forks_count": 2098,
+      "open_issues_count": 57,
+      "language": "Python",
+      "license": {
+        "key": "mit",
+        "name": "MIT License",
+        "spdx_id": "MIT",
+        "url": "https://api.github.com/licenses/mit",
+        "node_id": "MDc6TGljZW5zZTEz"
+      },
+      "pushed_at": "2026-10-28T18:11:54Z",
+      "archived": false,
+      "default_branch": "main",
+      "topics": [
+        "asr",
+        "audio",
+        "chinese",
+        "emotion-recognition",
+        "funasr",
+        "mcp-server",
+        "multilingual-asr",
+        "openai-compatible-api",
+        "paraformer",
+        "punctuation",
+        "pytorch",
+        "real-time-asr",
+        "speaker-diarization",
+        "speech-recognition",
+        "speech-to-text",
+        "streaming-asr",
+        "transcription",
+        "vllm",
+        "voice-activity-detection",
+        "whisper-alternative"
+      ]
+    },
+    {
+      "requested_repo": "openai/whisper",
+      "full_name": "openai/whisper",
+      "html_url": "https://github.com/openai/whisper",
+      "description": "Robust Speech Recognition via Large-Scale Weak Supervision",
+      "stargazers_count": 111578,
+      "forks_count": 13515,
+      "open_issues_count": 180,
+      "language": "Python",
+      "license": {
+        "key": "mit",
+        "name": "MIT License",
+        "spdx_id": "MIT",
+        "url": "https://api.github.com/licenses/mit",
+        "node_id": "MDc6TGljZW5zZTEz"
+      },
+      "pushed_at": "2026-08-31T17:19:19Z",
+      "archived": false,
+      "default_branch": "main",
+      "topics": []
+    },
+    {
+      "requested_repo": "ggml-org/llama.cpp",
+      "full_name": "ggml-org/llama.cpp",
+      "html_url": "https://github.com/ggml-org/llama.cpp",
+      "description": "LLM inference in C/C++",
+      "stargazers_count": 132834,
+      "forks_count": 24954,
+      "open_issues_count": 2581,
+      "language": "C++",
+      "license": {
+        "key": "mit",
+        "name": "MIT License",
+        "spdx_id": "MIT",
+        "url": "https://api.github.com/licenses/mit",
+        "node_id": "MDc6TGljZW5zZTEz"
+      },
+      "pushed_at": "2026-10-30T13:13:46Z",
+      "archived": false,
+      "default_branch": "master",
+      "topics": [
+        "ggml"
+      ]
+    },
+    {
+      "requested_repo": "ollama/ollama",
+      "full_name": "ollama/ollama",
+      "html_url": "https://github.com/ollama/ollama",
+      "description": "Get up and running with Kimi, GLM, MiniMax, DeepSeek, gpt-oss, Qwen, Gemma and other models.",
+      "stargazers_count": 185336,
+      "forks_count": 18763,
+      "open_issues_count": 4495,
+      "language": "Go",
+      "license": {
+        "key": "mit",
+        "name": "MIT License",
+        "spdx_id": "MIT",
+        "url": "https://api.github.com/licenses/mit",
+        "node_id": "MDc6TGljZW5zZTEz"
+      },
+      "pushed_at": "2026-10-30T01:53:49Z",
+      "archived": false,
+      "default_branch": "main",
+      "topics": [
+        "deepseek",
+        "gemma",
+        "glm",
+        "go",
+        "golang",
+        "gpt-oss",
+        "llama",
+        "llm",
+        "llms",
+        "minimax",
+        "mistral",
+        "muse",
+        "ollama",
+        "qwen"
+      ]
+    },
+    {
+      "requested_repo": "Purfview/whisper-standalone-win",
+      "full_name": "Purfview/whisper-standalone-win",
+      "html_url": "https://github.com/Purfview/whisper-standalone-win",
+      "description": "Whisper & Faster-Whisper standalone executables for those who don't want to bother with Python. ",
+      "stargazers_count": 3227,
+      "forks_count": 169,
+      "open_issues_count": 10,
+      "language": null,
+      "license": null,
+      "pushed_at": "2025-11-07T19:21:55Z",
+      "archived": false,
+      "default_branch": "main",
+      "topics": [
+        "asr",
+        "ctranslate2",
+        "diarization",
+        "faster-whisper",
+        "openai",
+        "speaker-diarization",
+        "speech-recognition",
+        "speech-to-text",
+        "subtitles",
+        "transcriber",
+        "uvr",
+        "vocal-extractor",
+        "whisper",
+        "whisper-faster",
+        "whisperx"
+      ]
+    },
+    {
+      "requested_repo": "m-bain/whisperX",
+      "full_name": "m-bain/whisperX",
+      "html_url": "https://github.com/m-bain/whisperX",
+      "description": "WhisperX:  Automatic Speech Recognition with Word-level Timestamps (& Diarization)",
+      "stargazers_count": 24945,
+      "forks_count": 2509,
+      "open_issues_count": 214,
+      "language": "Python",
+      "license": {
+        "key": "bsd-2-clause",
+        "name": "BSD 2-Clause \"Simplified\" License",
+        "spdx_id": "BSD-2-Clause",
+        "url": "https://api.github.com/licenses/bsd-2-clause",
+        "node_id": "MDc6TGljZW5zZTQ="
+      },
+      "pushed_at": "2026-10-22T14:53:44Z",
+      "archived": false,
+      "default_branch": "main",
+      "topics": [
+        "asr",
+        "speech",
+        "speech-recognition",
+        "speech-to-text",
+        "whisper"
+      ]
+    },
+    {
+      "requested_repo": "snakers4/silero-vad",
+      "full_name": "snakers4/silero-vad",
+      "html_url": "https://github.com/snakers4/silero-vad",
+      "description": "Silero VAD: pre-trained enterprise-grade Voice Activity Detector",
+      "stargazers_count": 10563,
+      "forks_count": 879,
+      "open_issues_count": 15,
+      "language": "Python",
+      "license": {
+        "key": "mit",
+        "name": "MIT License",
+        "spdx_id": "MIT",
+        "url": "https://api.github.com/licenses/mit",
+        "node_id": "MDc6TGljZW5zZTEz"
+      },
+      "pushed_at": "2026-10-22T02:02:27Z",
+      "archived": false,
+      "default_branch": "master",
+      "topics": [
+        "onnx",
+        "onnx-runtime",
+        "onnxruntime",
+        "pytorch",
+        "speech",
+        "speech-processing",
+        "vad",
+        "voice-activity-detection",
+        "voice-commands",
+        "voice-control",
+        "voice-detection",
+        "voice-recognition"
+      ]
+    },
+    {
+      "requested_repo": "pyannote/pyannote-audio",
+      "full_name": "pyannote/pyannote-audio",
+      "html_url": "https://github.com/pyannote/pyannote-audio",
+      "description": "Neural building blocks for speaker diarization: speech activity detection, speaker change detection, overlapped speech detection, speaker embedding ",
+      "stargazers_count": 10730,
+      "forks_count": 1128,
+      "open_issues_count": 36,
+      "language": "Jupyter Notebook",
+      "license": {
+        "key": "mit",
+        "name": "MIT License",
+        "spdx_id": "MIT",
+        "url": "https://api.github.com/licenses/mit",
+        "node_id": "MDc6TGljZW5zZTEz"
+      },
+      "pushed_at": "2026-10-25T10:14:36Z",
+      "archived": false,
+      "default_branch": "main",
+      "topics": [
+        "overlapped-speech-detection",
+        "pretrained-models",
+        "pytorch",
+        "speaker-change-detection",
+        "speaker-diarization",
+        "speaker-embedding",
+        "speaker-recognition",
+        "speaker-verification",
+        "speech-activity-detection",
+        "speech-processing",
+        "voice-activity-detection"
+      ]
+    },
+    {
+      "requested_repo": "PaddlePaddle/PaddleOCR",
+      "full_name": "PaddlePaddle/PaddleOCR",
+      "html_url": "https://github.com/PaddlePaddle/PaddleOCR",
+      "description": "Turn any PDF or image document into structured data for your AI. A powerful, lightweight OCR toolkit that bridges the gap between images/PDFs and LLMs. Supports 100+ languages.",
+      "stargazers_count": 91988,
+      "forks_count": 11591,
+      "open_issues_count": 261,
+      "language": "Python",
+      "license": {
+        "key": "apache-2.0",
+        "name": "Apache License 2.0",
+        "spdx_id": "Apache-2.0",
+        "url": "https://api.github.com/licenses/apache-2.0",
+        "node_id": "MDc6TGljZW5zZTI="
+      },
+      "pushed_at": "2026-09-16T03:31:50Z",
+      "archived": false,
+      "default_branch": "main",
+      "topics": [
+        "ai4science",
+        "chineseocr",
+        "document-parsing",
+        "document-translation",
+        "kie",
+        "ocr",
+        "paddleocr-vl",
+        "pdf-extractor-rag",
+        "pdf-parser",
+        "pdf2markdown",
+        "pp-ocr",
+        "pp-structure",
+        "rag"
+      ]
+    },
+    {
+      "requested_repo": "QwenLM/Qwen3-VL",
+      "full_name": "QwenLM/Qwen3-VL",
+      "html_url": "https://github.com/QwenLM/Qwen3-VL",
+      "description": "Qwen3-VL is the multimodal large language model series developed by Qwen team, Alibaba Cloud.",
+      "stargazers_count": 20149,
+      "forks_count": 1879,
+      "open_issues_count": 441,
+      "language": "Jupyter Notebook",
+      "license": {
+        "key": "apache-2.0",
+        "name": "Apache License 2.0",
+        "spdx_id": "Apache-2.0",
+        "url": "https://api.github.com/licenses/apache-2.0",
+        "node_id": "MDc6TGljZW5zZTI="
+      },
+      "pushed_at": "2026-01-30T04:47:30Z",
+      "archived": false,
+      "default_branch": "main",
+      "topics": []
+    },
+    {
+      "requested_repo": "FireRedTeam/FireRedASR",
+      "full_name": "FireRedTeam/FireRedASR",
+      "html_url": "https://github.com/FireRedTeam/FireRedASR",
+      "description": "Open-source industrial-grade ASR models supporting Mandarin, Chinese dialects and English, achieving a new SOTA on public Mandarin ASR benchmarks, while also offering outstanding singing lyrics recognition capability.",
+      "stargazers_count": 2012,
+      "forks_count": 167,
+      "open_issues_count": 51,
+      "language": "Python",
+      "license": {
+        "key": "apache-2.0",
+        "name": "Apache License 2.0",
+        "spdx_id": "Apache-2.0",
+        "url": "https://api.github.com/licenses/apache-2.0",
+        "node_id": "MDc6TGljZW5zZTI="
+      },
+      "pushed_at": "2026-02-25T07:14:23Z",
+      "archived": false,
+      "default_branch": "main",
+      "topics": [
+        "asr",
+        "automatic-speech-recognition",
+        "conformer",
+        "industrial-grade",
+        "llm",
+        "multimodal-llm",
+        "open-source",
+        "speech-recognition",
+        "speechllm",
+        "transformer"
+      ]
+    },
+    {
+      "requested_repo": "ggml-org/whisper.cpp",
+      "full_name": "ggml-org/whisper.cpp",
+      "html_url": "https://github.com/ggml-org/whisper.cpp",
+      "description": "Port of OpenAI's Whisper model in C/C++",
+      "stargazers_count": 54796,
+      "forks_count": 6257,
+      "open_issues_count": 359,
+      "language": "C++",
+      "license": {
+        "key": "mit",
+        "name": "MIT License",
+        "spdx_id": "MIT",
+        "url": "https://api.github.com/licenses/mit",
+        "node_id": "MDc6TGljZW5zZTEz"
+      },
+      "pushed_at": "2026-10-30T05:51:01Z",
+      "archived": false,
+      "default_branch": "master",
+      "topics": [
+        "inference",
+        "openai",
+        "speech-recognition",
+        "speech-to-text",
+        "transformer",
+        "whisper"
+      ]
+    },
+    {
+      "requested_repo": "Huanshere/VideoLingo",
+      "full_name": "Huanshere/VideoLingo",
+      "html_url": "https://github.com/Huanshere/VideoLingo",
+      "description": "Netflix-level subtitle cutting, translation, alignment, and even dubbing - one-click fully automated AI video subtitle team | Netflix级字幕切割、翻译、对齐、甚至加上配音，一键全自动视频搬运AI字幕组",
+      "stargazers_count": 19005,
+      "forks_count": 2093,
+      "open_issues_count": 24,
+      "language": "Python",
+      "license": {
+        "key": "apache-2.0",
+        "name": "Apache License 2.0",
+        "spdx_id": "Apache-2.0",
+        "url": "https://api.github.com/licenses/apache-2.0",
+        "node_id": "MDc6TGljZW5zZTI="
+      },
+      "pushed_at": "2026-09-30T17:03:30Z",
+      "archived": false,
+      "default_branch": "main",
+      "topics": [
+        "ai-translation",
+        "dubbing",
+        "localization",
+        "video-translation",
+        "voice-cloning"
+      ]
+    },
+    {
+      "requested_repo": "WEIFENG2333/VideoCaptioner",
+      "full_name": "WEIFENG2333/VideoCaptioner",
+      "html_url": "https://github.com/WEIFENG2333/VideoCaptioner",
+      "description": "🎬 卡卡字幕助手 | VideoCaptioner - 基于 LLM 的智能字幕助手 - 视频字幕生成、断句、校正、字幕翻译全流程处理！- A powered tool for easy and efficient video subtitling.",
+      "stargazers_count": 16409,
+      "forks_count": 1431,
+      "open_issues_count": 217,
+      "language": "Python",
+      "license": {
+        "key": "gpl-3.0",
+        "name": "GNU General Public License v3.0",
+        "spdx_id": "GPL-3.0",
+        "url": "https://api.github.com/licenses/gpl-3.0",
+        "node_id": "MDc6TGljZW5zZTk="
+      },
+      "pushed_at": "2026-09-12T06:20:49Z",
+      "archived": false,
+      "default_branch": "master",
+      "topics": [
+        "ai",
+        "subtitle",
+        "translate",
+        "video-subtile"
+      ]
+    },
+    {
+      "requested_repo": "yaotiger333/AutoClip",
+      "error_type": "HTTPError",
+      "http_status": 404
+    },
+    {
+      "requested_repo": "QwenLM/Qwen3",
+      "full_name": "QwenLM/Qwen3",
+      "html_url": "https://github.com/QwenLM/Qwen3",
+      "description": "Qwen3 is the large language model series developed by Qwen team, Alibaba Cloud.",
+      "stargazers_count": 27694,
+      "forks_count": 2084,
+      "open_issues_count": 68,
+      "language": "Python",
+      "license": null,
+      "pushed_at": "2026-01-09T03:05:47Z",
+      "archived": false,
+      "default_branch": "main",
+      "topics": []
+    },
+    {
+      "requested_repo": "SYSTRAN/faster-whisper",
+      "full_name": "SYSTRAN/faster-whisper",
+      "html_url": "https://github.com/SYSTRAN/faster-whisper",
+      "description": "Faster Whisper transcription with CTranslate2",
+      "stargazers_count": 26322,
+      "forks_count": 2188,
+      "open_issues_count": 19,
+      "language": "Python",
+      "license": {
+        "key": "mit",
+        "name": "MIT License",
+        "spdx_id": "MIT",
+        "url": "https://api.github.com/licenses/mit",
+        "node_id": "MDc6TGljZW5zZTEz"
+      },
+      "pushed_at": "2026-10-25T07:17:13Z",
+      "archived": false,
+      "default_branch": "master",
+      "topics": [
+        "deep-learning",
+        "inference",
+        "openai",
+        "quantization",
+        "speech-recognition",
+        "speech-to-text",
+        "transformer",
+        "whisper"
+      ]
+    },
+    {
+      "requested_repo": "zhouxiaoka/autoclip",
+      "full_name": "zhouxiaoka/autoclip",
+      "html_url": "https://github.com/zhouxiaoka/autoclip",
+      "description": "AutoClip｜一个链接，一键出片。开源 AI 视频剪辑桌面工具，将播客、访谈、课程等长视频自动剪成短视频，生成字幕、封面和发布文案，适配抖音、小红书、TikTok、Reels 与 YouTube Shorts。Open-source AI video clipping & content repurposing.",
+      "stargazers_count": 9870,
+      "forks_count": 1752,
+      "open_issues_count": 33,
+      "language": "Python",
+      "license": {
+        "key": "mit",
+        "name": "MIT License",
+        "spdx_id": "MIT",
+        "url": "https://api.github.com/licenses/mit",
+        "node_id": "MDc6TGljZW5zZTEz"
+      },
+      "pushed_at": "2026-10-30T10:00:58Z",
+      "archived": false,
+      "default_branch": "main",
+      "topics": [
+        "ai-agent",
+        "ai-video-editor",
+        "content-repurposing",
+        "desktop-app",
+        "douyin",
+        "instagram-reels",
+        "mcp",
+        "open-source",
+        "podcast",
+        "subtitles",
+        "tiktok",
+        "video-clipping",
+        "video-editing-software",
+        "xiaohongshu",
+        "youtube-shorts"
+      ]
+    },
+    {
+      "requested_repo": "FireRedTeam/FireRedASR2S",
+      "full_name": "FireRedTeam/FireRedASR2S",
+      "html_url": "https://github.com/FireRedTeam/FireRedASR2S",
+      "description": "A SOTA Industrial-Grade All-in-One ASR system with ASR, VAD, LID, and Punc modules. FireRedASR2 supports Chinese (Mandarin, 20+ dialects/accents), English, code-switching, and both speech and singing ASR. FireRedVAD supports speech/singing/music in 100+ langs. FireRedLID supports 100+ langs and 20+ zh dialects. FireRedPunc supports zh and en.",
+      "stargazers_count": 728,
+      "forks_count": 48,
+      "open_issues_count": 29,
+      "language": "Python",
+      "license": {
+        "key": "apache-2.0",
+        "name": "Apache License 2.0",
+        "spdx_id": "Apache-2.0",
+        "url": "https://api.github.com/licenses/apache-2.0",
+        "node_id": "MDc6TGljZW5zZTI="
+      },
+      "pushed_at": "2026-06-02T06:40:27Z",
+      "archived": false,
+      "default_branch": "main",
+      "topics": [
+        "asr",
+        "asr-pipeline",
+        "audio-event-classification",
+        "audio-event-detection",
+        "automatic-speech-recognition",
+        "industrial-grade",
+        "language-identification",
+        "lid",
+        "llm",
+        "multimodal-llm",
+        "open-source",
+        "punctuation-prediction",
+        "punctuation-restoration",
+        "sota",
+        "speech-recognition",
+        "speechllm",
+        "vad",
+        "voice-activity-detection"
+      ]
+    },
+    {
+      "requested_repo": "FlagOpen/FlagEmbedding",
+      "error_type": "URLError",
+      "http_status": null
+    },
+    {
+      "requested_repo": "QwenLM/Qwen3-Embedding",
+      "full_name": "QwenLM/Qwen3-Embedding",
+      "html_url": "https://github.com/QwenLM/Qwen3-Embedding",
+      "description": null,
+      "stargazers_count": 2058,
+      "forks_count": 143,
+      "open_issues_count": 138,
+      "language": "Python",
+      "license": null,
+      "pushed_at": "2025-09-30T06:10:27Z",
+      "archived": false,
+      "default_branch": "main",
+      "topics": []
+    }
+  ],
+  "searches": [
+    {
+      "query": "Qwen local inference",
+      "error_type": "HTTPError",
+      "http_status": 403
+    },
+    {
+      "query": "topic:speech-recognition language:Python",
+      "total_count": 4954,
+      "items": [
+        {
+          "full_name": "huggingface/transformers",
+          "html_url": "https://github.com/huggingface/transformers",
+          "description": "🤗 Transformers: the model-definition framework for state-of-the-art machine learning models in text, vision, audio, and multimodal models, for both inference and training. "
+        },
+        {
+          "full_name": "SYSTRAN/faster-whisper",
+          "html_url": "https://github.com/SYSTRAN/faster-whisper",
+          "description": "Faster Whisper transcription with CTranslate2"
+        },
+        {
+          "full_name": "m-bain/whisperX",
+          "html_url": "https://github.com/m-bain/whisperX",
+          "description": "WhisperX:  Automatic Speech Recognition with Word-level Timestamps (& Diarization)"
+        },
+        {
+          "full_name": "modelscope/FunASR",
+          "html_url": "https://github.com/modelscope/FunASR",
+          "description": "Open-source speech recognition toolkit for training, inference, streaming ASR, VAD, punctuation, speaker diarization pipelines, and OpenAI-compatible/MCP serving."
+        },
+        {
+          "full_name": "abus-aikorea/voice-pro",
+          "html_url": "https://github.com/abus-aikorea/voice-pro",
+          "description": "Gradio WebUI for creators and developers, featuring key TTS (Edge-TTS, kokoro) and zero-shot Voice Cloning (E2 & F5-TTS, CosyVoice), with Whisper audio processing, YouTube download, Demucs vocal isolation, and multilingual translation."
+        },
+        {
+          "full_name": "PaddlePaddle/PaddleSpeech",
+          "html_url": "https://github.com/PaddlePaddle/PaddleSpeech",
+          "description": "Easy-to-use Speech Toolkit including Self-Supervised Learning model, SOTA/Streaming ASR with punctuation, Streaming TTS with text frontend, Speaker Verification System, End-to-End Speech Translation and Keyword Spotting. Won NAACL2022 Best Demo Award."
+        }
+      ]
+    },
+    {
+      "query": "OpenAI compatible local inference",
+      "total_count": 273,
+      "items": [
+        {
+          "full_name": "zylon-ai/private-gpt",
+          "html_url": "https://github.com/zylon-ai/private-gpt",
+          "description": "Complete API layer for private AI applications on local models: RAG, skills, tools, MCP, text-to-sql, and more. Works with any OpenAI-compatible inference server."
+        },
+        {
+          "full_name": "madroidmaq/mlx-omni-server",
+          "html_url": "https://github.com/madroidmaq/mlx-omni-server",
+          "description": "MLX Omni Server is a local inference server powered by Apple's MLX framework, specifically designed for Apple Silicon (M-series) chips. It implements OpenAI-compatible API endpoints, enabling seamless integration with existing OpenAI SDK clients while leveraging the power of local ML inference."
+        },
+        {
+          "full_name": "EricLBuehler/candle-vllm",
+          "html_url": "https://github.com/EricLBuehler/candle-vllm",
+          "description": "Efficent platform for inference and serving local LLMs including an OpenAI compatible API server."
+        },
+        {
+          "full_name": "Helldez/BigMoeOnEdge",
+          "html_url": "https://github.com/Helldez/BigMoeOnEdge",
+          "description": "Run MoE models bigger than your RAM. Frontier-size MoE on a phone, laptop, edge. Lossless, on stock llama.cpp. An adaptive streaming optimizer. Any hardware, any OS, any model, any quantization, behind a local OpenAI-compatible server."
+        },
+        {
+          "full_name": "NightMean/OlliteRT",
+          "html_url": "https://github.com/NightMean/OlliteRT",
+          "description": "Turn your Android phone into an OpenAI-compatible LLM inference server - Fully local, private and Open Source"
+        },
+        {
+          "full_name": "scouzi1966/maclocal-api",
+          "html_url": "https://github.com/scouzi1966/maclocal-api",
+          "description": "'afm' command cli: macOS server and single prompt mode that exposes Apple's Foundation and MLX Models and other APIs running on your Mac through a single aggregated OpenAI-compatible API endpoint. Supports Apple Vision and single command (non-server) inference with piping as well . Now with Web Browser and  local AI API aggregator"
+        }
+      ]
+    },
+    {
+      "query": "自动剪辑",
+      "total_count": 635,
+      "items": [
+        {
+          "full_name": "Dujltqzv/Some-Many-Books",
+          "html_url": "https://github.com/Dujltqzv/Some-Many-Books",
+          "description": "个人收藏书籍列表　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　 　 　 　 　 　 　 　 　 　 　 PDF下载 百度云 电子书下载 ==礠緢舝揽躋瑥玮獺捈遍縤湑玤怃顷橲誕鞀覄琤镾忺鬵齶陛飙驨庤憗诡熇荝蹿巾鴡饌斄碀遯遠傪囷詊偍澐匁庾曾戢悒猄迵徬摵宬甂孺郳糣螨吮覘綔氊豀纴嫤惗跚銸莻箤惉輘芴蛣謙蘲脐冇穖謥貛璕掸災廟釨儼滘茧懦蝾谘睃玿鱪飄雓棽歗闸譐争癒搉谠栝陶林焉訨寵贶盼珲洝箒赤瓱鵸磕",
+          "description_truncated": true
+        },
+        {
+          "full_name": "zhouxiaoka/autoclip",
+          "html_url": "https://github.com/zhouxiaoka/autoclip",
+          "description": "AutoClip｜一个链接，一键出片。开源 AI 视频剪辑桌面工具，将播客、访谈、课程等长视频自动剪成短视频，生成字幕、封面和发布文案，适配抖音、小红书、TikTok、Reels 与 YouTube Shorts。Open-source AI video clipping & content repurposing."
+        },
+        {
+          "full_name": "YILS-LIN/short-video-factory",
+          "html_url": "https://github.com/YILS-LIN/short-video-factory",
+          "description": "一键生成产品营销与泛内容短视频，AI批量自动剪辑，高颜值跨平台桌面端工具 One click generation of product marketing and general content short videos, AI batch automatic cliping, beautiful cross platform desktop tool"
+        },
+        {
+          "full_name": "GuanYixuan/pyJianYingDraft",
+          "html_url": "https://github.com/GuanYixuan/pyJianYingDraft",
+          "description": "轻量、灵活、易上手的Python剪映草稿生成及导出工具，构建全自动化视频剪辑/混剪流水线。本项目的CapCut版本正于 https://github.com/GuanYixuan/pyCapCut 内开发"
+        },
+        {
+          "full_name": "cirosantilli/china-dictatorship",
+          "html_url": "https://github.com/cirosantilli/china-dictatorship",
+          "description": "反中共政治宣传库。Anti Chinese government propaganda. 住在中国真名用户的网友请别给星星，不然你要被警察请喝茶。常见问答集，新闻集和饭店和音乐建议。卐习万岁卐。冠状病毒审查郝海东新疆改造中心六四事件法轮功 996.ICU709大抓捕巴拿马文件邓家贵低端人口西藏骚乱。Friends who live in China and have real name on account, please don't star this repo, or else the police might pay you a visit.  Home to the mega-FAQ, news compilation, restaurant and music recommendations.Heil Xi 卐. 大陆修宪香港恶法台湾武统朝鲜毁约美中冷战等都是王沪宁愚弄习思想极左命运共同体的大策划中共窃国这半个多世纪所犯下的滔天罪恶，前期是毛泽东策划的，中期6.4前后是邓小平策划的，黄牛数据分析后期是毛的极左追随者三朝罪恶元凶王沪宁策划的。王沪宁高小肆业因文革政治和情报需要保",
+          "description_truncated": true
+        },
+        {
+          "full_name": "Geniusay/ChopperBot",
+          "html_url": "https://github.com/Geniusay/ChopperBot",
+          "description": "虎牙，斗鱼，抖音，BiliBili，TikTok，Twitch🔥热门🔥智能直播视频剪辑发布AI机器人，自动化🤖，全智能化⚙（智能生成切片，标题，封面，简介），可视化👓，平台热门监控🌡，丰富插件随意扩展🕹，快速部署⚡，视频账号打造自动发布🌟，支持DIY🎮"
+        }
+      ]
+    },
+    {
+      "query": "直播 切片",
+      "total_count": 109,
+      "items": [
+        {
+          "full_name": "timerring/bilive",
+          "html_url": "https://github.com/timerring/bilive",
+          "description": "极快的B站直播录制、自动切片、自动渲染弹幕以及字幕并投稿至B站，综合多种模态模型，兼容超低配置机器。Extremely fast live recording, automatic slicing, rendering, uploading and Integrating MLLMs. Compatible with low configurations machines."
+        },
+        {
+          "full_name": "Geniusay/ChopperBot",
+          "html_url": "https://github.com/Geniusay/ChopperBot",
+          "description": "虎牙，斗鱼，抖音，BiliBili，TikTok，Twitch🔥热门🔥智能直播视频剪辑发布AI机器人，自动化🤖，全智能化⚙（智能生成切片，标题，封面，简介），可视化👓，平台热门监控🌡，丰富插件随意扩展🕹，快速部署⚡，视频账号打造自动发布🌟，支持DIY🎮"
+        },
+        {
+          "full_name": "Xinrea/bili-shadowreplay",
+          "html_url": "https://github.com/Xinrea/bili-shadowreplay",
+          "description": "bilibili 直播实时切片工具"
+        },
+        {
+          "full_name": "AsaChiri/DDRecorder",
+          "html_url": "https://github.com/AsaChiri/DDRecorder",
+          "description": "📺Headless全自动B站直播录播、切片、上传一体工具"
+        },
+        {
+          "full_name": "xixihhhh/hotclip",
+          "html_url": "https://github.com/xixihhhh/hotclip",
+          "description": "免费开源的 AI 剪辑 / 直播切片工具:长视频、直播回放、播客一键切成爆款竖屏短视频,直发抖音/快手/B站/小红书/视频号——AI 找高光金句、弹幕热度进爆点判断、自动加字幕、横屏转竖屏,本地运行无水印不上传 | Free open-source Opus Clip alternative, 100% local: AI clips long videos & livestream VODs into viral 9:16 shorts for TikTok & YouTube Shorts. No credits, no watermark, no uploads. Win/macOS/Linux."
+        },
+        {
+          "full_name": "xianyu110/ecommerce-video-skills",
+          "html_url": "https://github.com/xianyu110/ecommerce-video-skills",
+          "description": "12 个电商短视频 Agent Skills：3秒钩子、卖点分镜、图生视频提示词、edge-tts 配音、字幕花字、ffmpeg 自动成片、抖音/TikTok Shop/视频号导出、直播切片、多语言配音、封面A/B · Claude Code / Codex / Cursor"
+        }
+      ]
+    }
+  ]
+}
