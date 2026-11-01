@@ -11,9 +11,13 @@ from pydantic import BaseModel
 
 from .. import models
 from ..config import load_config
+from ..services.validation import ConfigError
 from ..workers.task_runner import cancel_task, start_task
 
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
+
+# 可用作输入的视频扩展名（R11：目录、非视频文件不能被当成视频收下）
+VIDEO_EXTS = {".mp4", ".flv", ".mkv", ".mov", ".avi", ".ts", ".m4v", ".wmv", ".webm", ".m2ts"}
 
 
 class TaskCreate(BaseModel):
@@ -45,49 +49,98 @@ def _check_offset(offset: float) -> float:
     return offset
 
 
+def _validate_video(raw: str) -> Path:
+    path = Path(raw)
+    if not path.exists():
+        raise HTTPException(400, f"视频文件不存在: {raw}")
+    if path.is_dir():
+        raise HTTPException(400, f"这是目录，不是视频文件: {raw}")
+    if path.suffix.lower() not in VIDEO_EXTS:
+        raise HTTPException(400, f"不支持的视频扩展名: {path.suffix or '(无)'}")
+    return path
+
+
+def _validate_danmaku(raw: str | None) -> Path | None:
+    if not raw:
+        return None
+    path = Path(raw)
+    if not path.exists():
+        raise HTTPException(400, f"弹幕文件不存在: {raw}")
+    if path.is_dir():
+        raise HTTPException(400, f"弹幕路径是目录: {raw}")
+    return path
+
+
+def _ensure_config_usable() -> None:
+    """配置非法时拒绝创建任务（避免带着坏参数跑一晚上）。"""
+    try:
+        load_config(validate=True)
+    except ConfigError as exc:
+        raise HTTPException(400, f"配置校验未通过，请先在设置页修正：{exc}") from exc
+
+
 @router.post("/batch")
 async def create_tasks_batch(payload: BatchCreate):
-    """批量创建任务：一次传入多个视频路径，并行分析。"""
+    """批量创建任务：先整批校验，再事务性创建，最后才启动（R11）。"""
     if not payload.video_paths:
         raise HTTPException(400, "请至少提供一个视频路径")
     if len(payload.video_paths) > 20:
         raise HTTPException(400, "单次批量最多 20 个视频")
-    tasks = []
-    for vp in payload.video_paths:
-        video_path = Path(vp)
-        if not video_path.exists():
-            raise HTTPException(400, f"视频文件不存在: {vp}")
-        danmaku = payload.danmaku_path or _auto_danmaku(video_path)
-        offset = _check_offset(payload.offset_seconds)
-        task = models.create_task(
-            video_path=str(video_path.resolve()),
-            danmaku_path=str(Path(danmaku).resolve()) if danmaku else None,
-            offset_seconds=offset,
-        )
-        start_task(task["id"])
-        tasks.append(task)
+    _ensure_config_usable()
+    offset = _check_offset(payload.offset_seconds)
+    shared_danmaku = _validate_danmaku(payload.danmaku_path)
+
+    rows: list[dict] = []
+    seen: set[str] = set()
+    for raw in payload.video_paths:
+        video_path = _validate_video(raw)
+        resolved = str(video_path.resolve())
+        if resolved in seen:
+            continue  # 重复路径去重
+        seen.add(resolved)
+        if shared_danmaku is not None:
+            danmaku_path = str(shared_danmaku.resolve())
+        else:
+            auto = _auto_danmaku(video_path)
+            danmaku_path = str(Path(auto).resolve()) if auto else None
+        rows.append({
+            "video_path": resolved,
+            "danmaku_path": danmaku_path,
+            "offset_seconds": offset,
+        })
+    if not rows:
+        raise HTTPException(400, "没有可创建的视频（全部重复或被过滤）")
+
+    tasks = models.create_tasks_batch(rows)
+    started: list[str] = []
+    try:
+        for task in tasks:
+            if start_task(task["id"]):
+                started.append(task["id"])
+    except Exception as exc:  # noqa: BLE001
+        # 启动阶段异常：清理已发起的后台协程，避免半批任务在跑
+        for task_id in started:
+            cancel_task(task_id)
+        raise HTTPException(500, f"批量任务启动失败: {exc}") from exc
     return tasks
 
 
 @router.post("")
 async def create_task(payload: TaskCreate):
-    video_path = Path(payload.video_path)
-    if not video_path.exists():
-        raise HTTPException(400, f"视频文件不存在: {payload.video_path}")
-    if payload.danmaku_path and not Path(payload.danmaku_path).exists():
-        raise HTTPException(400, f"弹幕文件不存在: {payload.danmaku_path}")
+    _ensure_config_usable()
+    video_path = _validate_video(payload.video_path)
+    explicit_danmaku = _validate_danmaku(payload.danmaku_path)
 
-    # 未填弹幕时自动查找同目录同名 .xml；显式传入的弹幕优先
-    danmaku = payload.danmaku_path
+    danmaku = explicit_danmaku
     auto_danmaku = None
     if not danmaku:
         auto_danmaku = _auto_danmaku(video_path)
-        danmaku = auto_danmaku
+        danmaku = Path(auto_danmaku) if auto_danmaku else None
 
     offset = _check_offset(payload.offset_seconds)
     task = models.create_task(
         video_path=str(video_path.resolve()),
-        danmaku_path=str(Path(danmaku).resolve()) if danmaku else None,
+        danmaku_path=str(danmaku.resolve()) if danmaku else None,
         offset_seconds=offset,
     )
     if auto_danmaku:
@@ -117,9 +170,9 @@ async def delete_task(task_id: str, force: bool = False):
     if task.get("status") in ("running", "pending") and not force:
         raise HTTPException(400, "任务正在运行，无法删除（可加 ?force=true 强制删除）")
     # 先取消在飞的后台协程（强制删除时任务可能还在转写/打轴），
-    # 避免删除后 ffmpeg 继续跑、LLM/ASR 继续计费、目录被重建
+    # 避免删除后 ffmpeg 继续跑、本地模型继续占用显存、目录被重建
     cancel_task(task_id)
-    cfg = load_config()
+    cfg = load_config(validate=False)
     task_dir = Path(cfg.data.tasks_dir) / task_id
     if task_dir.exists():
         shutil.rmtree(task_dir, ignore_errors=True)

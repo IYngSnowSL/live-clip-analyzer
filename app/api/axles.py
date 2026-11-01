@@ -1,23 +1,31 @@
-"""打轴结果接口：列表 / 复核 / CSV 导出 / 视频预览。"""
+"""打轴结果接口：列表 / 复核 / CSV 导出 / 视频预览 / 字幕。"""
 from __future__ import annotations
 
+import asyncio
 import csv
 import io
+import json
 import re
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 from .. import models
 from ..config import load_config
+from ..services.validation import (
+    RequestError, validate_reaxle_overrides, validate_review_bounds,
+)
 
 router = APIRouter(prefix="/api/tasks", tags=["axles"])
 
+# Range 流式读取的分块大小（R04：不再一次性读入整个请求范围）
+STREAM_CHUNK = 256 * 1024
+
 
 def _task_dir(task_id: str) -> Path:
-    cfg = load_config()
+    cfg = load_config(validate=False)
     return Path(cfg.data.tasks_dir) / task_id
 
 
@@ -56,37 +64,84 @@ class ReaxlePayload(BaseModel):
 
 @router.post("/{task_id}/reaxle")
 async def reaxle_task(task_id: str, payload: ReaxlePayload):
-    """任务完成后重新打轴：复用 ASR 结果（不重复计费），可改目标时长，可选精细分窗。"""
+    """任务完成后重新打轴：复用 ASR 结果（不重复计费），可改目标时长。"""
     task = _get_task_or_404(task_id)
     if task.get("status") in ("running", "pending"):
         raise HTTPException(400, "任务正在运行中，请等待完成后再重新打轴")
+    try:
+        overrides = validate_reaxle_overrides(payload.model_dump())
+    except RequestError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
     from ..workers.task_runner import start_reaxle
-    start_reaxle(task_id, payload.model_dump())
+    if not start_reaxle(task_id, overrides):
+        # 并发请求只有一个能真正启动（R03）
+        raise HTTPException(409, "已有重新打轴任务在进行中，请稍后再试")
     return {"ok": True}
 
 
 @router.put("/{task_id}/axles/{axle_id}/review")
 async def review_axle(task_id: str, axle_id: int, payload: ReviewPayload):
-    _get_task_or_404(task_id)
-    fields = {}
+    """复核：合并数据库里的有效值后再校验，不存在的轴返回 404（R02）。"""
+    task = _get_task_or_404(task_id)
+    axle = models.get_axle(task_id, axle_id)
+    if not axle:
+        raise HTTPException(404, "轴不存在")
+
+    cur_start = axle.get("review_start")
+    cur_end = axle.get("review_end")
+    if cur_start is None:
+        cur_start = axle.get("start")
+    if cur_end is None:
+        cur_end = axle.get("end")
+
+    new_start = payload.start if payload.start is not None else cur_start
+    new_end = payload.end if payload.end is not None else cur_end
+    try:
+        start, end = validate_review_bounds(new_start, new_end, task.get("duration"))
+    except RequestError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+    fields: dict = {}
     if payload.start is not None:
-        if not (payload.start >= 0):
-            raise HTTPException(400, "开始时间不能为负数")
-        fields["review_start"] = payload.start
+        fields["review_start"] = start
     if payload.end is not None:
-        if payload.end <= 0:
-            raise HTTPException(400, "结束时间必须大于 0")
-        fields["review_end"] = payload.end
-    start = fields.get("review_start", payload.start)
-    end = fields.get("review_end", payload.end)
-    if start is not None and end is not None and start >= end:
-        raise HTTPException(400, "开始时间必须小于结束时间")
+        fields["review_end"] = end
     if payload.title is not None:
         fields["review_title"] = payload.title
     if not fields:
-        return {"ok": True}
-    models.update_axle_review(task_id, axle_id, **fields)
-    return {"ok": True}
+        return {"ok": True, "start": start, "end": end}
+    if not models.update_axle_review(task_id, axle_id, **fields):
+        raise HTTPException(404, "轴不存在")
+    return {"ok": True, "start": start, "end": end}
+
+
+@router.post("/{task_id}/subtitle/rebuild")
+async def rebuild_subtitle(task_id: str):
+    """用已有 ASR 缓存重新生成 SRT（不调用 LLM，R21）。"""
+    task = _get_task_or_404(task_id)
+    from ..services.asr import write_srt_atomic
+    from ..services.text_convert import to_simplified
+
+    asr_path = _task_dir(task_id) / "asr.json"
+    if not asr_path.exists():
+        raise HTTPException(404, "该任务没有 ASR 缓存，无法重建字幕")
+    try:
+        segments = json.loads(await asyncio.to_thread(asr_path.read_text, encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise HTTPException(500, f"ASR 缓存读取失败: {exc}") from exc
+    if not segments:
+        raise HTTPException(400, "ASR 缓存为空")
+    cfg = load_config(validate=False)
+    if bool(getattr(cfg.asr, "simplified_chinese", True)):
+        segments = [{**s, "text": to_simplified(str(s.get("text") or ""))} for s in segments]
+    try:
+        path = await asyncio.to_thread(write_srt_atomic, Path(task["video_path"]), segments)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(500, f"字幕写入失败: {exc}") from exc
+    from ..workers.task_runner import _segments_digest
+    models.update_task(task_id, srt_path=str(path), srt_version=_segments_digest(segments))
+    return {"ok": True, "path": str(path)}
 
 
 @router.get("/{task_id}/subtitle")
@@ -99,13 +154,13 @@ async def get_subtitle(task_id: str):
     path = Path(srt_path)
     if not path.exists():
         raise HTTPException(404, f"字幕文件不存在: {srt_path}")
-    content = path.read_text(encoding="utf-8-sig")
+    content = await asyncio.to_thread(path.read_text, encoding="utf-8-sig")
     return {"path": str(path), "content": content}
 
 
 @router.get("/{task_id}/axles.csv")
 async def export_axles_csv(task_id: str):
-    """导出轴清单 CSV（BOM 让 Excel 正确识别 UTF-8），可直接对照剪辑软件打轴。"""
+    """导出轴清单 CSV（BOM 让 Excel 正确识别 UTF-8）。"""
     _get_task_or_404(task_id)
     axles = models.get_axles(task_id)
     buf = io.StringIO()
@@ -127,44 +182,60 @@ async def export_axles_csv(task_id: str):
     )
 
 
-def _range_response(path: Path, request: Request, media_type: str) -> Response:
-    """支持 HTTP Range 的文件响应，便于浏览器视频跳转播放。"""
-    file_size = path.stat().st_size
-    range_header = request.headers.get("range")
-    if not range_header:
-        return FileResponse(path, media_type=media_type, headers={"Accept-Ranges": "bytes"})
-
-    match = re.match(r"bytes=(\d*)-(\d*)", range_header.strip())
+def _parse_range(range_header: str, file_size: int) -> tuple[int, int] | None:
+    """解析 Range 头。返回 (start, end) 闭区间；不可满足返回 None。"""
+    match = re.match(r"bytes=(\d*)-(\d*)", (range_header or "").strip())
     if not match:
-        return FileResponse(path, media_type=media_type, headers={"Accept-Ranges": "bytes"})
-
+        return None
     start_s, end_s = match.groups()
     if start_s == "" and end_s:
         suffix = int(end_s)
+        if suffix <= 0:
+            return None
         start = max(0, file_size - suffix)
         end = file_size - 1
     else:
         start = int(start_s) if start_s else 0
         end = int(end_s) if end_s else file_size - 1
     end = min(end, file_size - 1)
-
     if start > end or start >= file_size:
-        return Response(status_code=416, headers={"Content-Range": f"bytes */{file_size}"})
+        return None
+    return start, end
 
-    chunk_size = end - start + 1
+
+async def _iter_range(path: Path, start: int, end: int):
+    """按块异步读取文件区间（R04：内存不随文件余量增长）。"""
+    remaining = end - start + 1
     with open(path, "rb") as f:
         f.seek(start)
-        data = f.read(chunk_size)
-    return Response(
-        content=data,
-        status_code=206,
-        media_type=media_type,
-        headers={
-            "Content-Range": f"bytes {start}-{end}/{file_size}",
-            "Accept-Ranges": "bytes",
-            "Content-Length": str(chunk_size),
-        },
-    )
+        while remaining > 0:
+            want = min(STREAM_CHUNK, remaining)
+            chunk = await asyncio.to_thread(f.read, want)
+            if not chunk:
+                break
+            remaining -= len(chunk)
+            yield chunk
+
+
+def _range_response(path: Path, request: Request, media_type: str):
+    """支持 HTTP Range 的视频响应（分块流式，不整段读入内存）。"""
+    file_size = path.stat().st_size
+    range_header = request.headers.get("range")
+    if not range_header:
+        return FileResponse(path, media_type=media_type,
+                            headers={"Accept-Ranges": "bytes"})
+    parsed = _parse_range(range_header, file_size)
+    if parsed is None:
+        return Response(status_code=416,
+                        headers={"Content-Range": f"bytes */{file_size}"})
+    start, end = parsed
+    headers = {
+        "Content-Range": f"bytes {start}-{end}/{file_size}",
+        "Accept-Ranges": "bytes",
+        "Content-Length": str(end - start + 1),
+    }
+    return StreamingResponse(_iter_range(path, start, end), status_code=206,
+                             media_type=media_type, headers=headers)
 
 
 @router.get("/{task_id}/video")
@@ -172,7 +243,6 @@ async def get_video(task_id: str, request: Request):
     _get_task_or_404(task_id)
     path = _task_dir(task_id) / "converted" / "video.mp4"
     if not path.exists():
-        # 源文件本身是可播 MP4 时未做转封装，直接回退到源文件
         task = models.get_task(task_id)
         src = Path(task["video_path"]) if task and task.get("video_path") else None
         if src and src.exists() and src.suffix.lower() == ".mp4":
