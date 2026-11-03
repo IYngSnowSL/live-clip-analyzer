@@ -73,11 +73,12 @@ class _Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):  # 静音
         return
 
-    def _record(self):
+    def _record(self, body: dict | None = None):
         self.server.requests.append({
             "method": self.command,
             "path": self.path,
             "headers": {k.lower(): v for k, v in self.headers.items()},
+            "json": body or {},
         })
 
     def _send(self, payload: dict, status: int = 200):
@@ -96,10 +97,15 @@ class _Handler(BaseHTTPRequestHandler):
             self._send({"error": "not found"}, 404)
 
     def do_POST(self):
-        self._record()
         length = int(self.headers.get("content-length") or 0)
-        if length:
-            self.rfile.read(length)
+        raw = self.rfile.read(length) if length else b""
+        body = {}
+        if raw:
+            try:
+                body = json.loads(raw.decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                body = {"_raw": raw[:200].decode("utf-8", "ignore")}
+        self._record(body)
         if self.path.endswith("/chat/completions"):
             content = json.dumps({
                 "points": [{"start": "01:00:00", "end": "01:00:10",

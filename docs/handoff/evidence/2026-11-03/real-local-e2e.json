@@ -1,0 +1,98 @@
+{
+  "ok": true,
+  "task_status": "done",
+  "message": "打轴完成，共 1 个轴（转写覆盖 100%（1/1 块）；内容分析覆盖 100%（1/1 块））",
+  "asr_segments": 6,
+  "asr_first_3": [
+    {
+      "start": 0.73,
+      "end": 2.61,
+      "text": "This is a short test of local"
+    },
+    {
+      "start": 2.61,
+      "end": 3.25,
+      "text": "transcription."
+    },
+    {
+      "start": 4.27,
+      "end": 6.09,
+      "text": "The quick brown fox jumps over the"
+    }
+  ],
+  "srt_chars": 342,
+  "axles": [
+    {
+      "start": 1.67,
+      "end": 6.67,
+      "title": "真机冒烟切片",
+      "quotes": [],
+      "evidence_ok": true
+    }
+  ],
+  "coverage": {
+    "version": 2,
+    "status": "complete",
+    "ratio": 1.0,
+    "partial": false,
+    "known": true,
+    "summary": "转写覆盖 100%（1/1 块）；内容分析覆盖 100%（1/1 块）",
+    "stages": {
+      "asr": {
+        "stage": "asr",
+        "total": 1,
+        "ok": 1,
+        "degraded": 0,
+        "covered_seconds": 11.74,
+        "total_seconds": 11.74,
+        "ratio": 1.0,
+        "complete": true,
+        "failed": [],
+        "degraded_items": [],
+        "pending": [],
+        "covered_intervals": [
+          [
+            0.0,
+            11.743
+          ]
+        ],
+        "warnings": []
+      },
+      "llm": {
+        "stage": "llm",
+        "total": 1,
+        "ok": 1,
+        "degraded": 0,
+        "covered_seconds": 9.9,
+        "total_seconds": 9.9,
+        "ratio": 1.0,
+        "complete": true,
+        "failed": [],
+        "degraded_items": [],
+        "pending": [],
+        "covered_intervals": [
+          [
+            0.73,
+            10.63
+          ]
+        ],
+        "warnings": []
+      }
+    },
+    "notes": [
+      "块账本：{\"total\": 1, \"reusable\": 1, \"reused\": 0, \"discarded\": \"\"}"
+    ],
+    "force_partial": false,
+    "failed_intervals": []
+  },
+  "llm_requests": 1,
+  "llm_auth_header": null,
+  "exports": [
+    {
+      "filename": "clip_001_1.67s_6.67s_e2e.mp4",
+      "status": "ok",
+      "size": 59518
+    }
+  ],
+  "limits": "真实 ASR + 真实 FFmpeg + 模拟 LLM；不能证明文本模型质量"
+}

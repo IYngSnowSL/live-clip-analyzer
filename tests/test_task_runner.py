@@ -87,13 +87,12 @@ class FinalizeStatusTest(unittest.TestCase):
         self.ws.cleanup()
 
     def test_partial_when_llm_window_failed(self):
-        coverage = {
-            "asr": {"total": 1, "ok": 1, "failed": [], "ratio": 1.0,
-                    "covered_seconds": 100, "total_seconds": 100},
-            "llm": {"total": 2, "ok": 1, "failed": [{"start": 0, "end": 50, "error": "x"}],
-                    "ratio": 0.5, "covered_seconds": 50, "total_seconds": 100},
-        }
-        status = task_runner._finalize_status(self.tid, coverage, 3)
+        from app.services.coverage import build_llm_coverage, combine
+        llm = build_llm_coverage(
+            [{"key": "a", "start": 0, "end": 50}, {"key": "b", "start": 50, "end": 100}],
+            {"a": {"status": "success_with_points"},
+             "b": {"status": "failed", "error": "x"}}, 100.0)
+        status = task_runner._finalize_status(self.tid, combine({"llm": llm}), 3)
         self.assertEqual(status, "partial")
         task = models.get_task(self.tid)
         self.assertEqual(task["status"], "partial")
@@ -101,13 +100,10 @@ class FinalizeStatusTest(unittest.TestCase):
         self.assertIsNotNone(task["coverage"])
 
     def test_done_when_full_coverage(self):
-        coverage = {
-            "asr": {"total": 2, "ok": 2, "failed": [], "ratio": 1.0,
-                    "covered_seconds": 100, "total_seconds": 100},
-            "llm": {"total": 2, "ok": 2, "failed": [], "ratio": 1.0,
-                    "covered_seconds": 100, "total_seconds": 100},
-        }
-        status = task_runner._finalize_status(self.tid, coverage, 5)
+        from app.services.coverage import build_llm_coverage, combine
+        llm = build_llm_coverage([{"key": "a", "start": 0, "end": 100}],
+                                 {"a": {"status": "success_with_points"}}, 100.0)
+        status = task_runner._finalize_status(self.tid, combine({"llm": llm}), 5)
         self.assertEqual(status, "done")
         self.assertEqual(models.get_task(self.tid)["status"], "done")
 

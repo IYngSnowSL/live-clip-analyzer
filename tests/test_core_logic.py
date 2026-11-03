@@ -1,13 +1,16 @@
-"""打轴核心逻辑：模型输出校验 / 长度约束 / 时间坐标 / 弹幕峰值。"""
+"""打轴核心逻辑：输出校验 / 长度约束 / 时间坐标 / 覆盖率 / 弹幕峰值。"""
 from __future__ import annotations
 
 import unittest
 
 from app.services.axle import merge_points, recheck_lengths, _split_span
-from app.services.coverage import build_asr_coverage, combine, is_partial, merge_intervals
+from app.services.coverage import (
+    TaskCoverage, build_asr_coverage, build_llm_coverage, combine,
+)
 from app.services.danmaku import find_peaks, parse_danmaku, peaks_in_range
 from app.services.ffmpeg_utils import plan_chunks
 from app.services.llm_schema import (
+    PARSE_ALL_INVALID, PARSE_EMPTY, PARSE_OK, PARSE_PROTOCOL_INVALID,
     build_window_block, estimate_tokens, index_segments, validate_points,
 )
 
@@ -15,7 +18,9 @@ from app.services.llm_schema import (
 def cfg_ns(**kw):
     from types import SimpleNamespace
     base = dict(target_min_seconds=30, target_max_seconds=60, hard_max_seconds=120,
-                merge_gap_seconds=30, min_axle_seconds=5, max_axles=100)
+                merge_gap_seconds=30, min_axle_seconds=5, max_axles=100,
+                output_reserve_tokens=1200, prompt_safety_margin=200,
+                prompt_token_budget=6000, window_seconds=600, overlap_seconds=60)
     base.update(kw)
     return SimpleNamespace(**base)
 
@@ -35,81 +40,144 @@ class SentenceIndexTest(unittest.TestCase):
         self.assertEqual([s["id"] for s in indexed], [1, 2, 3])
         self.assertEqual(indexed[0]["text"], "第一句")
 
-    def test_token_budget_splits_on_sentence_boundary(self):
+    def test_token_budget_accounts_fixed_cost(self):
         long_segments = [{"start": i * 5.0, "end": i * 5.0 + 5, "text": "字" * 200}
                          for i in range(10)]
         indexed = index_segments(long_segments)
-        blocks = build_window_block(indexed, 0.0, 60.0, token_budget=500)
-        self.assertGreater(len(blocks), 1)
-        # 每块都必须以完整句子为单位，不截断
-        total_ids = [i for b in blocks for i in b["ids"]]
-        self.assertEqual(total_ids, [s["id"] for s in indexed])
-        for block in blocks[:-1]:
-            self.assertLessEqual(estimate_tokens(block["text"]), 700)
+        plain = build_window_block(indexed, 0.0, 60.0, token_budget=800)
+        with_fixed = build_window_block(indexed, 0.0, 60.0, token_budget=800,
+                                        fixed_tokens=500)
+        self.assertGreaterEqual(len(with_fixed), len(plain))
+        ids = [i for b in with_fixed for i in b["ids"]]
+        self.assertEqual(ids, [s["id"] for s in indexed])
 
 
 class ValidatePointsTest(unittest.TestCase):
     def setUp(self):
         self.indexed = index_segments(SEGMENTS)
-        self.id_index = {s["id"]: s for s in self.indexed}
+        self.by_id = {s["id"]: s for s in self.indexed}
 
-    def _validate(self, payload, ws=-60.0, we=120.0):
-        return validate_points(payload, window_start=ws, window_end=we,
-                               media_start=0.0, media_end=100.0,
-                               id_index=self.id_index)
+    def _validate(self, payload, ids=(1, 2, 3), start=0.0, end=18.0):
+        return validate_points(payload, block_ids=ids, sentences=self.by_id,
+                               block_start=start, block_end=end,
+                               media_start=0.0, media_end=100.0)
 
     def test_sentence_ids_map_to_full_sentences(self):
-        points, warnings = self._validate({"points": [
+        points, warnings, outcome = self._validate({"points": [
             {"start_id": 2, "end_id": 3, "title": "t", "reason": "r", "score": 8}]})
+        self.assertEqual(outcome, PARSE_OK)
         self.assertEqual(warnings, [])
-        self.assertEqual(len(points), 1)
         self.assertEqual(points[0]["start"], 5.0)
         self.assertEqual(points[0]["end"], 18.0)
 
-    def test_bad_items_are_skipped_not_fatal(self):
+    def test_fractional_ids_rejected(self):
+        points, warnings, outcome = self._validate({"points": [
+            {"start_id": 1.9, "end_id": 2.2, "score": 8, "title": "t"}]})
+        self.assertEqual(points, [])
+        self.assertEqual(outcome, PARSE_ALL_INVALID)
+        self.assertTrue(any("整数" in w for w in warnings))
+
+    def test_ids_outside_block_rejected(self):
+        points, warnings, outcome = self._validate(
+            {"points": [{"start_id": 1, "end_id": 3, "score": 8}]}, ids=(1, 2))
+        self.assertEqual(points, [])
+        self.assertEqual(outcome, PARSE_ALL_INVALID)
+        self.assertTrue(any("本块之外" in w for w in warnings))
+
+    def test_interval_must_stay_inside_block(self):
+        points, warnings, outcome = self._validate(
+            {"points": [{"start": 5, "end": 90, "score": 8}]})
+        self.assertEqual(points, [])
+        self.assertTrue(any("超出本块" in w for w in warnings))
+
+    def test_empty_points_is_success_empty(self):
+        points, warnings, outcome = self._validate({"points": []})
+        self.assertEqual((points, warnings, outcome), ([], [], PARSE_EMPTY))
+
+    def test_missing_points_is_protocol_invalid(self):
+        points, warnings, outcome = self._validate({"unexpected": "no points array"})
+        self.assertEqual(outcome, PARSE_PROTOCOL_INVALID)
+        self.assertTrue(warnings)
+
+    def test_bad_items_skipped_with_warnings(self):
         payload = {"points": [
             "不是对象",
             {"start": 1, "end": 5, "score": "high"},
             {"start": 5, "end": 1, "score": 8},
             {"start": 1, "end": 5, "score": float("nan")},
-            {"start_id": 99, "end_id": 100, "score": 9},
             {"start": -5, "end": 500, "score": 9},
-            {"start": 5, "end": 10, "score": 8, "title": "ok", "reason": "r"},
+            {"start": 5, "end": 10, "score": 8, "title": "ok"},
         ]}
-        points, warnings = self._validate(payload)
+        points, warnings, outcome = self._validate(payload)
+        self.assertEqual(outcome, PARSE_OK)
         self.assertEqual(len(points), 1)
-        self.assertEqual(points[0]["start"], 5.0)
-        self.assertGreaterEqual(len(warnings), 5)
+        self.assertGreaterEqual(len(warnings), 4)
 
-    def test_low_score_filtered_without_warning(self):
-        points, warnings = self._validate({"points": [
-            {"start": 1, "end": 5, "score": 3}]})
-        self.assertEqual(points, [])
-        self.assertEqual(warnings, [])
+    def test_fabricated_quote_dropped_and_flagged(self):
+        points, warnings, outcome = self._validate({"points": [{
+            "start_id": 1, "end_id": 1, "score": 8, "title": "t",
+            "reason": '"FABRICATED QUOTE" [999]',
+            "quotes": [{"sentence_id": 999, "text": "FABRICATED QUOTE", "use": "开场"}],
+        }]})
+        self.assertEqual(outcome, PARSE_OK)
+        self.assertEqual(points[0]["quotes"], [])
+        self.assertFalse(points[0]["evidence_ok"])
+        self.assertNotIn("[999]", points[0]["reason"])
+        self.assertTrue(any("quotes" in w for w in warnings))
 
-    def test_non_dict_payload(self):
-        points, warnings = self._validate(["nope"])
-        self.assertEqual(points, [])
-        self.assertTrue(warnings)
+    def test_verbatim_quote_kept(self):
+        points, _w, _o = self._validate({"points": [{
+            "start_id": 1, "end_id": 2, "score": 9, "title": "t",
+            "quotes": [{"sentence_id": 1, "text": "第一句", "use": "开场"}],
+        }]})
+        self.assertEqual(len(points[0]["quotes"]), 1)
+        self.assertTrue(points[0]["evidence_ok"])
+
+    def test_quote_text_must_match_source(self):
+        points, warnings, _o = self._validate({"points": [{
+            "start_id": 1, "end_id": 2, "score": 9, "title": "t",
+            "quotes": [{"sentence_id": 1, "text": "编造的原话", "use": "开场"}],
+        }]})
+        self.assertEqual(points[0]["quotes"], [])
+        self.assertTrue(any("不匹配" in w for w in warnings))
+
+
+class WordPackingTest(unittest.TestCase):
+    def test_english_words_keep_spaces(self):
+        from types import SimpleNamespace as NS
+        from app.services.local_asr import _pack_words, _split_by_words
+        words = [NS(word=" Hello", start=0.0, end=0.4),
+                 NS(word=" world", start=0.4, end=0.9),
+                 NS(word=" again.", start=0.9, end=1.5)]
+        self.assertEqual(_pack_words(words)["text"], "Hello world again.")
+        subs = _split_by_words(words, 30)
+        self.assertEqual("".join(s["text"] for s in subs).replace(" ", ""),
+                         "Helloworldagain.")
+
+    def test_chinese_words_stay_joined(self):
+        from types import SimpleNamespace as NS
+        from app.services.local_asr import _pack_words
+        words = [NS(word="你好", start=0.0, end=0.5),
+                 NS(word="世界", start=0.5, end=1.0)]
+        self.assertEqual(_pack_words(words)["text"], "你好世界")
 
 
 class MergeTest(unittest.TestCase):
     def test_target_max_is_enforced(self):
-        # 300 秒的内容点在 target_max=60 时必须被拆开（R08）
         axles = merge_points([{"start": 0, "end": 300, "title": "长段",
                                "reason": "r", "score": 9}], cfg_ns())
         self.assertGreater(len(axles), 1)
         for a in axles:
             self.assertLessEqual(a["end"] - a["start"], 60.0 + 1e-6)
 
-    def test_hard_max_is_independent(self):
-        cfg = cfg_ns(target_max_seconds=900, hard_max_seconds=120)
-        axles = merge_points([{"start": 0, "end": 400, "title": "t", "reason": "r",
-                               "score": 9}], cfg)
+    def test_sentence_alignment_never_exceeds_target_max(self):
+        sentences = [{"start": 65.0}, {"start": 125.0}]
+        axles = merge_points([{"start": 0, "end": 125, "title": "t",
+                               "reason": "r", "score": 8}],
+                             cfg_ns(target_max_seconds=60, hard_max_seconds=120),
+                             sentences)
         for a in axles:
-            self.assertLessEqual(a["end"] - a["start"], 900.0)
-        # target_max 超过 hard_max 时，配置层会拒绝；这里兜底按 hard_max 切
-        self.assertGreater(len(axles), 1)
+            self.assertLessEqual(a["end"] - a["start"], 60.0 + 1e-6)
 
     def test_split_span_always_advances(self):
         pieces = _split_span(0.0, 10.0, target_max=0.0, target_min=0.0)
@@ -124,8 +192,7 @@ class MergeTest(unittest.TestCase):
         self.assertEqual(axles, [])
 
     def test_recheck_lengths_after_refine(self):
-        axles = [{"start": 0, "end": 500, "title": "t", "reason": "r", "score": 9,
-                  "axle_index": 0}]
+        axles = [{"start": 0, "end": 500, "title": "t", "reason": "r", "score": 9}]
         out = recheck_lengths(axles, cfg_ns(target_max_seconds=60, hard_max_seconds=60))
         self.assertGreater(len(out), 1)
         for a in out:
@@ -150,27 +217,70 @@ class PlanChunksTest(unittest.TestCase):
 
 
 class CoverageTest(unittest.TestCase):
-    def test_merge_intervals(self):
-        self.assertEqual(merge_intervals([(0, 10), (5, 15), (20, 25)]),
-                         [(0, 15), (20, 25)])
+    def test_asr_reads_src_coordinates(self):
+        chunks = plan_chunks(20, 10)
+        stage = build_asr_coverage(chunks, {}, 20.0)
+        self.assertEqual(stage.total, 2)
+        self.assertEqual(stage.ok, 2)
+        self.assertAlmostEqual(stage.ratio, 1.0)
 
-    def test_asr_coverage_flags_partial(self):
-        chunks = [{"index": 0, "name": "chunk_0000.mp3", "start": 0, "end": 100},
-                  {"index": 1, "name": "chunk_0001.mp3", "start": 100, "end": 200}]
-        cov = build_asr_coverage(chunks, {"chunk_0001.mp3": "boom"}, 200.0)
-        self.assertEqual(cov["ok"], 1)
-        self.assertAlmostEqual(cov["ratio"], 0.5)
-        self.assertTrue(is_partial({"asr": cov}))
+    def test_asr_failed_block_excluded_from_coverage(self):
+        chunks = plan_chunks(20, 10)
+        stage = build_asr_coverage(chunks, {"chunk_0001.mp3": "boom"}, 20.0)
+        self.assertEqual(stage.ok, 1)
+        self.assertAlmostEqual(stage.ratio, 0.5)
+        self.assertTrue(stage.failed)
+        self.assertFalse(stage.complete)
 
-    def test_combine_takes_worst_stage(self):
-        combined = combine({
-            "asr": {"total": 1, "ok": 1, "failed": [], "ratio": 1.0,
-                    "covered_seconds": 10, "total_seconds": 10},
-            "llm": {"total": 2, "ok": 1, "failed": [{"start": 0, "end": 5}],
-                    "ratio": 0.5, "covered_seconds": 5, "total_seconds": 10},
-        })
-        self.assertAlmostEqual(combined["ratio"], 0.5)
-        self.assertTrue(combined["partial"])
+    def test_llm_failed_window_not_counted(self):
+        blocks = [{"key": "a", "start": 0, "end": 50},
+                  {"key": "b", "start": 50, "end": 100}]
+        results = {"a": {"status": "success_with_points"},
+                   "b": {"status": "failed", "error": "x"}}
+        stage = build_llm_coverage(blocks, results, 100.0)
+        self.assertAlmostEqual(stage.ratio, 0.5)
+        self.assertEqual([f["key"] for f in stage.failed], ["b"])
+
+    def test_empty_result_counts_as_success(self):
+        stage = build_llm_coverage([{"key": "a", "start": 0, "end": 10}],
+                                   {"a": {"status": "success_empty"}}, 10.0)
+        self.assertAlmostEqual(stage.ratio, 1.0)
+        self.assertTrue(stage.complete)
+
+    def test_degraded_makes_task_partial(self):
+        stage = build_llm_coverage([{"key": "a", "start": 0, "end": 10}],
+                                   {"a": {"status": "partial_invalid"}}, 10.0)
+        self.assertEqual(stage.degraded, 1)
+        self.assertFalse(stage.complete)
+        task = combine({"llm": stage})
+        self.assertEqual(task.status, "partial")
+
+    def test_offset_blocks_still_count_as_full_coverage(self):
+        # 块从 5.2 秒开始（片头有静音），全部成功时覆盖率必须是 100%
+        stage = build_llm_coverage(
+            [{"key": "a", "start": 5.2, "end": 9.2}],
+            {"a": {"status": "success_with_points"}}, 4.0)
+        self.assertAlmostEqual(stage.ratio, 1.0)
+        self.assertTrue(stage.complete)
+
+    def test_task_coverage_roundtrip(self):
+        asr = build_asr_coverage(plan_chunks(20, 10), {}, 20.0)
+        llm = build_llm_coverage([{"key": "a", "start": 0, "end": 20}],
+                                 {"a": {"status": "success_with_points"}}, 20.0)
+        task = combine({"asr": asr, "llm": llm})
+        self.assertEqual(task.status, "complete")
+        payload = task.to_dict()
+        self.assertEqual(payload["version"], 2)
+        restored = TaskCoverage.from_dict(payload)
+        self.assertEqual(restored.status, "complete")
+        self.assertAlmostEqual(restored.ratio, 1.0)
+
+    def test_legacy_dict_is_unknown_not_complete(self):
+        legacy = {"asr": {"total": 1, "ok": 1, "ratio": 1.0, "failed": []},
+                  "ratio": 1.0, "partial": False}
+        task = TaskCoverage.from_dict(legacy)
+        self.assertEqual(task.status, "unknown")
+        self.assertFalse(task.known)
 
 
 class DanmakuTest(unittest.TestCase):

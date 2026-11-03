@@ -130,30 +130,59 @@ class ConfigApiTest(ApiTestBase):
 
 
 class TestConnectionKeyScopingTest(ApiTestBase):
-    def test_stored_key_reused_only_for_same_address(self):
-        with LocalOpenAIServer() as server:
-            local = self.ws.root / "config.local.yaml"
-            local.write_text(yaml.safe_dump({
-                "ai": {"base_url": server.base_url, "api_key": "sk-stored-secret"},
-            }, allow_unicode=True), encoding="utf-8")
+    def _write_local(self, payload: dict) -> None:
+        local = self.ws.root / "config.local.yaml"
+        local.write_text(yaml.safe_dump(payload, allow_unicode=True), encoding="utf-8")
 
+    def test_bearer_endpoint_key_reused_only_for_same_address(self):
+        with LocalOpenAIServer() as server:
+            self._write_local({
+                "ai": {
+                    "base_url": server.base_url,
+                    "llm_model": "m-1",
+                    "auth_mode": "bearer",
+                    "endpoints": {"llm": {"api_key": "sk-stored-secret"}},
+                },
+            })
             resp = self.client.post("/api/config/test-connection",
-                                    json={"kind": "global", "base_url": server.base_url,
+                                    json={"kind": "llm", "base_url": server.base_url,
                                           "api_key": ""})
             self.assertEqual(resp.status_code, 200, resp.text)
-            self.assertTrue(resp.json()["ok"])
+            body = resp.json()
+            self.assertTrue(body["ok"], body)
+            self.assertTrue(body["auth_sent"])
             auth = [r["headers"].get("authorization") for r in server.requests]
             self.assertTrue(any(a and "sk-stored-secret" in a for a in auth),
-                            "地址一致时应复用已存密钥")
+                            "地址一致时应复用该端点的专用密钥")
 
         with LocalOpenAIServer() as other:
             resp = self.client.post("/api/config/test-connection",
-                                    json={"kind": "global", "base_url": other.base_url,
+                                    json={"kind": "llm", "base_url": other.base_url,
                                           "api_key": ""})
             self.assertEqual(resp.status_code, 200, resp.text)
             for req in other.requests:
                 self.assertNotIn("authorization", req["headers"],
                                  "地址变了就不能把旧密钥发过去（R22）")
+
+    def test_auth_mode_none_never_sends_authorization(self):
+        """F04：连通测试与正常客户端必须用同一套认证语义。"""
+        with LocalOpenAIServer() as server:
+            self._write_local({
+                "ai": {
+                    "base_url": server.base_url,
+                    "llm_model": "m-1",
+                    "api_key": "sk-should-not-be-sent",
+                    "auth_mode": "none",
+                },
+            })
+            resp = self.client.post("/api/config/test-connection",
+                                    json={"kind": "global", "base_url": server.base_url,
+                                          "api_key": "", "model": "m-1"})
+            body = resp.json()
+            self.assertTrue(body["ok"], body)
+            self.assertFalse(body["auth_sent"])
+            for req in server.requests:
+                self.assertNotIn("authorization", req["headers"])
 
     def test_remote_address_blocked_by_policy(self):
         resp = self.client.post("/api/config/test-connection",
@@ -164,14 +193,28 @@ class TestConnectionKeyScopingTest(ApiTestBase):
         self.assertFalse(body["ok"])
         self.assertTrue(body.get("blocked"))
 
-    def test_deep_probe_reports_generation(self):
+    def test_deep_probe_uses_given_model(self):
         with LocalOpenAIServer() as server:
             resp = self.client.post("/api/config/test-connection",
-                                    json={"kind": "global", "base_url": server.base_url,
-                                          "api_key": "", "deep": True})
+                                    json={"kind": "llm", "base_url": server.base_url,
+                                          "api_key": "", "model": "explicit-model",
+                                          "deep": True})
             body = resp.json()
             self.assertTrue(body["ok"], body)
-            self.assertTrue(body["deep"]["ok"], body["deep"])
+            deep = body["deep"]
+            self.assertTrue(deep["ok"], deep)
+            self.assertEqual(deep["model"], "explicit-model")
+            sent = [r for r in server.requests if r["path"].endswith("/chat/completions")]
+            self.assertTrue(sent)
+            self.assertEqual(sent[-1]["json"].get("model"), "explicit-model")
+
+    def test_unknown_inference_mode_rejected(self):
+        self._write_local({"inference": {"mode": "strict_lcoal"}})
+        resp = self.client.post("/api/config/test-connection",
+                                json={"kind": "llm",
+                                      "base_url": "https://example.invalid/v1"})
+        self.assertEqual(resp.status_code, 400, resp.text)
+        self.assertIn("inference.mode", resp.text)
 
 
 class RangeResponseTest(ApiTestBase):

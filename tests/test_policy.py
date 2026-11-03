@@ -147,7 +147,9 @@ class ClientBehaviourTest(unittest.TestCase):
         result = asyncio.run(run())
         self.assertTrue(result["ok"])
         self.assertTrue(result["json_ok"])
-        self.assertEqual(result["models_has_declared"], True)
+        self.assertEqual(result["models_has_selected"], True)
+        self.assertEqual(result["model"], "local-model-4b")
+        self.assertIn("json_output", result["verified_capabilities"])
 
 
 if __name__ == "__main__":

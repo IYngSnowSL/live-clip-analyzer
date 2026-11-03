@@ -40,8 +40,8 @@ class ConfigValidationTest(unittest.TestCase):
     def test_target_relations(self):
         self._expect_error(lambda c: c["axle"].__setitem__("target_min_seconds", 0),
                            "axle.target_min_seconds")
-        # min > max 才算非法（min=600 且 max=900 是合法组合）
-        self._expect_error(lambda c: c["axle"].__setitem__("target_min_seconds", 1000),
+        # min > max 才算非法（默认 max 已恢复为 3600）
+        self._expect_error(lambda c: c["axle"].__setitem__("target_min_seconds", 4000),
                            "axle.target_min_seconds")
         self._expect_error(lambda c: c["axle"].__setitem__("target_max_seconds", -5),
                            "axle.target_max_seconds")
@@ -51,6 +51,21 @@ class ConfigValidationTest(unittest.TestCase):
             c["axle"]["target_max_seconds"] = 7200
             c["axle"]["hard_max_seconds"] = 3600
         self._expect_error(mutate, "axle.target_max_seconds")
+
+    def test_budget_must_fit_context(self):
+        def mutate(c):
+            c["ai"]["num_ctx"] = 4096
+            c["axle"]["prompt_token_budget"] = 6000
+        self._expect_error(mutate, "axle.prompt_token_budget")
+
+    def test_runtime_mode_enum(self):
+        self._expect_error(lambda c: c["inference"].__setitem__("runtime", "magic"),
+                           "inference.runtime")
+
+    def test_defaults_restore_target_max_3600(self):
+        cfg = base_cfg()
+        self.assertEqual(cfg["axle"]["target_max_seconds"], 3600)
+        self.assertEqual(cfg["axle"]["hard_max_seconds"], 3600)
 
     def test_nan_rejected(self):
         self._expect_error(
