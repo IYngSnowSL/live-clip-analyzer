@@ -1,0 +1,8 @@
+test_h264_is_copied_and_hevc_is_transcoded (tests.test_media_l3.RealMediaTest.test_h264_is_copied_and_hevc_is_transcoded) ... ok
+test_multichunk_manifest_keeps_source_coordinates (tests.test_media_l3.RealMediaTest.test_multichunk_manifest_keeps_source_coordinates) ... ok
+test_tail_chunk_shorter_than_one_second_is_kept (tests.test_media_l3.RealMediaTest.test_tail_chunk_shorter_than_one_second_is_kept) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 1.197s
+
+OK

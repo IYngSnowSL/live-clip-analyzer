@@ -1,0 +1,29 @@
+{
+  "collected_at": "2026-11-03T14:49:48.911Z",
+  "source": "modelscope.cn（huggingface.co 与 cdn-lfs 均 TimeoutError；GitHub 可达但无权重）",
+  "pinned": {
+    "repo": "unsloth/Qwen3.5-4B-GGUF",
+    "revision": "e87f176479d0855a907a41277aca2f8ee7a09523",
+    "file": "Qwen3.5-4B-Q4_K_M.gguf",
+    "size": 2740937888,
+    "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"
+  },
+  "download": {
+    "state": "running",
+    "source": "https://www.modelscope.cn/models/unsloth/Qwen3.5-4B-GGUF/resolve/master/Qwen3.5-4B-Q4_K_M.gguf",
+    "bytes": 503316480,
+    "total": 2740937888,
+    "mbps": 0.79,
+    "elapsed": 634.2
+  },
+  "runtime": {
+    "llama_cpp_github_asset_mbps": 0.04,
+    "ollama_download": "未执行（同样在 GitHub release，带宽不足）",
+    "pip_wheel": "llama-cpp-python 无 Windows 预编译 wheel",
+    "toolchain": {
+      "gcc": "D:/Vscode_For_C/mingw64/bin/gcc.exe",
+      "cmake": false,
+      "msvc": false
+    }
+  }
+}
