@@ -1,5 +1,49 @@
 # Changelog
 
+## v0.6.2 — 真实媒体验收、断网等价验证与 CI
+
+上一版关闭了审查 F01–F09，但 L3（真实媒体）与 CI 还缺证据。本版补上这三块，
+**模型侧仍然没有进展**（见文末）。
+
+### 新增：真实媒体回归（L3，3 项）
+
+- `tests/test_media_l3.py`：本机有 ffmpeg 时自动运行，否则整组跳过
+  - HEVC 源**必须转码**成 H.264/AAC（不再"装进 MP4 就算可播"）
+  - H.264 源走 `-c copy` 无损转封装
+  - 31 秒素材按 15 秒切块 → 3 块且坐标精确为 `(0,15)/(15,30)/(30,31)`
+- 证据：`docs/handoff/evidence/2026-11-03/real-media-l3.txt`
+
+### 新增：断网等价验证
+
+- `tests/manual/offline_e2e.py`：把 `socket.connect` / `connect_ex` /
+  `create_connection` 包成"非回环即抛错并记录"，再跑完整链路
+  （真实 Whisper + 真实 FFmpeg + 模拟 LLM）
+- 结果：**0 次非回环连接尝试**，流水线仍 `exit 0`
+- 证据：`docs/handoff/evidence/2026-11-03/offline-e2e.json`
+- 限制：这是"没有外发尝试"，不等于物理断网；物理断网验收仍待部署后执行
+
+### 新增：CI 与模型下载工具
+
+- `.github/workflows/ci.yml`：GitHub Actions 跑 109 项回归（无 GPU、无云凭据）
+- `tools/fetch_models.py`：按固定 repo/revision/文件名/字节数/SHA-256 下载权重，
+  多连接分段 + 断点续传 + 完成即校验；主源不可达时用 ModelScope 镜像
+  （同一 Unsloth 仓库，**已核对 SHA-256 与任务书一致**）
+
+### 改进：托管运行时的就绪确认
+
+- `ManagedProcessRuntime.prepare()` 现在会轮询 `/health` 与 `/models`，
+  **确认服务真的能应答**才返回 ok；进程提前退出或超时都判失败
+- 新增 `inference.runtime_timeout_seconds`（默认 180）
+
+### 仍未完成（如实记录）
+
+- 本机无法获得可用的本地文本模型运行时：GitHub release 资产实测约 0.04 MB/s
+  （287 MB 的 CUDA 包需 ~2 小时），`llama-cpp-python` 没有 Windows 预编译 wheel，
+  本机也没有 CMake/MSVC。T07 的文本模型半边、T08、T09 因此仍未开始。
+- 4B 权重已按固定 SHA-256 从 ModelScope 后台下载（断点续传），
+  完成时脚本会自行校验；**在运行时到位前它不能证明任何质量结论**。
+
+
 ## v0.6.1 — 关闭 2026-11-03 审查 F01–F09
 
 审查报告 `docs/reviews/dsh-review-2026-11-03.md` 给出 9 个可复现缺陷。

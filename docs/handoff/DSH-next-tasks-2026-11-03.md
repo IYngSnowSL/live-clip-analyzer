@@ -278,13 +278,14 @@ ASR manifest 的唯一源时间字段为 `src_start/src_end`，或在单一适�
 
 - **T00–T05：已实施并回归**。审查的 F01–F09 逐条修复，
   9 个复现改写成"期望正确行为"的反向断言；回归由 65 项增加到 104 项。
-- **T06：deferred-with-reason**。磁盘（E: 1098 GB）与 whisper/ffmpeg 路径就绪，
-  但 `huggingface.co` 当前连接超时，两份 GGUF（2.74 GB / 5.68 GB）无法下载，
-  运行时也无法安装。
+- **T06：implementing**。权重侧已打通：`huggingface.co` 与 cdn-lfs 超时，
+  改由 ModelScope 镜像同仓库下载，文件 SHA-256 与任务书一致，断点续传进行中；
+  运行时侧仍未解决（GitHub 资产约 0.04 MB/s、无 Windows wheel、无 CMake/MSVC）。
 - **T07：部分完成**。真实 GPU Whisper + 真实 FFmpeg 已跑通一次端到端
   （6 句转写、SRT、1 个轴、59,518 字节导出、覆盖率 100%），
   但文本模型用的是本地假服务，**L4 真实文本模型验收缺失**。
-- **T08 / T09：pending**。依赖 T06 的模型与 T07 的真实 LLM。
+- **T08：pending**；**T09：implementing**。断网等价验证已做
+  （非回环连接 0 次、流水线仍成功），物理断网、长录播与真实浏览器仍待做。
 - **T10：文档与默认值已同步**（README/CHANGELOG v0.6.1/ADR-0008/执行记录），
   未完成项如实保留，没有把"代码完成"写成"验收通过"。
 

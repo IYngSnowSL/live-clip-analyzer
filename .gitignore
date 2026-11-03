@@ -12,6 +12,9 @@ data/
 config.local.yaml
 .env
 
+# 本地临时目录（一次性验证脚本/下载日志）
+.lca-tmp/
+
 # 系统文件
 .DS_Store
 Thumbs.db
