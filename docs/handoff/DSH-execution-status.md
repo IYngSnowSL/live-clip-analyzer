@@ -6,7 +6,7 @@
 > **implementing / pending / deferred 都是未完成**，不要因为表里有绿色就认为整体验收通过。
 
 - 分支：`codex/strict-local-inference`
-- 回归：`python -m unittest discover -s tests -t . -v` → **109 passed, 0 failed, 0 skip**
+- 回归：`python -m unittest discover -s tests -t . -v` → **130 passed, 0 failed, 0 skip**
   （有 ffmpeg 时含 3 项真实媒体 L3；没有则跳过并标注）
 - 真实配置：`config.local.yaml` 逐字节未改动（哈希断言，密钥从未打印）
 
@@ -14,12 +14,12 @@
 
 | 任务 | 状态 | 验证与证据 | 结论与限制 |
 |---|---|---|---|
-| T00 | verified | git/HEAD 记录、109 项回归、配置隔离用例 | 基线与隔离可证明（L2） |
+| T00 | verified | git/HEAD 记录、130 项回归、配置隔离用例 | 基线与隔离可证明（L2） |
 | T01 | verified | F01 回归 + 真机覆盖率 100% | 覆盖率链贯通（L1/L2/L3） |
 | T02 | implemented | 请求/认证统一、假运行时顺序与卸载失败、托管运行时**就绪确认**（L2） | 真实运行时仍未安装，L4 缺 |
 | T03 | verified | 块内整数 ID、原话证据、预算核算、最终长度、重打合并校验（L1/L2） | 真实模型下的边界质量待 L4 |
 | T04 | implemented | 三层身份 + 块账本 + `/recover`（L2） | 真实素材替换、重启恢复未实测 |
-| T05 | implemented | 真实媒体 3 项（HEVC 转码、H.264 复制、多块源坐标 L3）+ CI workflow | 真实浏览器 L5、CI 未在 GitHub 实跑、取消收尾未测 |
+| T05 | implemented | 真实媒体 3 项（L3）+ 前端延迟响应/弹幕来源/覆盖率面板 10 条（node:vm 驱动真实 app.js，含 2 条反向对照）+ CI workflow | 真实浏览器 L5、CI 未在 GitHub 实跑、取消收尾未测 |
 | T06 | implementing | 4B 权重按固定 SHA-256 从 ModelScope 镜像下载（断点续传，完成即校验）；`tools/fetch_models.py` | **运行时拿不到**：GitHub 资产约 0.04 MB/s、无 Windows wheel、无 CMake/MSVC |
 | T07 | implemented（部分） | [真机冒烟](evidence/2026-11-03/real-local-e2e.json)：真实 Whisper + 真实 FFmpeg + 模拟 LLM | 文本模型仍是模拟（L4 缺） |
 | T08 | pending | — | 依赖 T06/T07 的真实模型 |
@@ -46,7 +46,10 @@
 |---|---|---|
 | R07 | verified | 31 秒真实素材切 3 块，坐标精确为 (0,15)/(15,30)/(30,31)（L3） |
 | R20 | verified | HEVC 源实际转码成 H.264/AAC；H.264 源走 copy（L3） |
-| E01 | implemented | 109 项回归 + `.github/workflows/ci.yml`；CI 未在 GitHub 实跑 |
+| E01 | implemented | 130 项回归 + `.github/workflows/ci.yml`；CI 未在 GitHub 实跑 |
+| R12 | verified | 迟到响应 3 种场景（含 A→B→A）均被令牌/任务校验拦下；反向对照证明用例有效 |
+| R13 | verified | 手动优先、自动清空、多选不共用、切视频保留（4 条） |
+| E02 | implemented | 身份/账本 + @@/recover@@ 端点（4 条用例：可恢复、运行中拒绝、冲突、404） |
 | R01/R05/R06/R08/R09/R10/R11/R19/R22 | verified | 见 v0.6.1 提交与回归 |
 | E02/E04/E06 | implemented | 身份/账本/恢复入口、覆盖率可见、文档同步 |
 
@@ -55,7 +58,7 @@
 ## 证据与复现
 
 `@bat
-:: 1) 自动回归（109 项；有 ffmpeg 时含真实媒体 L3）
+:: 1) 自动回归（130 项；有 ffmpeg 时含真实媒体 L3）
 python -m unittest discover -s tests -t . -v
 
 :: 2) 真机冒烟（真实 Whisper + 真实 FFmpeg + 模拟 LLM）
