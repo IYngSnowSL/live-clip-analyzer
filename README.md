@@ -13,7 +13,7 @@
 输出每个可切片片段的**精确起止时间、标题、推荐理由与评分**——把"反复拖进度条找片段"的活交给 AI，
 切片生产者只需挑选、微调、导出。
 
-`@
+```
 录播视频（FLV / MP4）
     │
     ├─① 音频分块（保存源媒体坐标清单 audio_manifest.json）
@@ -31,7 +31,7 @@
     │
     ├─ 人工复核微调 ──► 🎬 导出切片（快切 / 精切）
     └─ 📄 CSV 导出 ──► 对照剪辑软件打轴
-`@
+```
 
 ## ⚠️ 当前状态（如实说明，请先读）
 
@@ -83,9 +83,9 @@
 
 打开解压出来的文件夹，在地址栏输入 `cmd` 回车，然后：
 
-`@bat
+```bat
 pip install -r requirements.txt
-`@
+```
 
 ### 第 4 步：安装 FFmpeg
 
@@ -96,20 +96,20 @@ pip install -r requirements.txt
 
 本版本**只接受本机回环地址**，所以需要一个跑在本机的 OpenAI 兼容服务。以 Ollama 为例：
 
-`@bat
+```bat
 :: 一次性准备（准备阶段允许联网下载；运行阶段离线也能跑）
 winget install Ollama.Ollama
 ollama pull qwen3.5:4b-q4_K_M
-`@
+```
 
 > 8GB 显存（如 RTX 2060 SUPER）建议先试 4B 的 Q4_K_M；9B 需要更多显存或 CPU 分担。
 > 具体选哪个要以真实素材的比较结果为准。
 
 ### 第 6 步：启动软件
 
-`@bat
+```bat
 python run.py
-`@
+```
 
 浏览器打开 **http://127.0.0.1:8000**。
 
@@ -161,19 +161,19 @@ python run.py
 
 ### 安装与运行
 
-`@bat
+```bat
 cd /d D:\GitRepository\live-clip-analyzer
 python -m venv venv
 venv\Scripts\activate
 pip install -r requirements.txt
 python run.py
-`@
+```
 
 ### 跑回归测试
 
-`@bat
+```bat
 python -m unittest discover -s tests -t . -v
-`@
+```
 
 65 项用例覆盖：请求边界与认证语义、配置校验、模型输出校验、长度约束、时间坐标、
 覆盖率、弹幕峰值、复核合并、密钥不外发、Range 流式、重新打轴单飞、取消恢复、
@@ -181,7 +181,7 @@ python -m unittest discover -s tests -t . -v
 
 ## ⚙️ 关键配置
 
-`@yaml
+```yaml
 # config.yaml（真 key 请放 config.local.yaml，勿提交）
 inference:
   mode: strict_local      # strict_local 只允许本机回环；allow_remote 仅用于调试
@@ -226,7 +226,7 @@ asr:
   local_hotwords: ""
   simplified_chinese: true
   subtitle_max_chars: 30
-`@
+```
 
 **认证语义（重要）**
 
@@ -278,7 +278,7 @@ asr:
 
 ## 📁 目录结构
 
-`@
+```
 live-clip-analyzer/
 ├── app/
 │   ├── main.py                  # FastAPI 入口（启动自检：边界/工具链）
@@ -305,7 +305,7 @@ live-clip-analyzer/
 ├── docs/adr/                    # 架构决策记录（0001~0008）
 ├── data/                        # 任务产物（gitignore）
 └── config.yaml
-`@
+```
 
 ## 📚 项目文档
 
