@@ -111,6 +111,7 @@ _INT_FIELDS = (
     "axle.max_axles",
     "export.concurrency",
     "inference.text_concurrency",
+    "inference.runtime_timeout_seconds",
     "ai.num_ctx",
     "axle.prompt_token_budget",
     "axle.output_reserve_tokens",

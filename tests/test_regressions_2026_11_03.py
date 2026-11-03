@@ -215,6 +215,35 @@ class F05RuntimeLifecycleTest(unittest.TestCase):
         self.assertIn("未能确认释放", blocked)
         self.assertIn("驻留", snapshot["release_failure"])
 
+    def test_managed_runtime_waits_for_readiness(self):
+        from app.services.local_runtime import ManagedProcessRuntime
+        with LocalOpenAIServer() as server:
+            rt = ManagedProcessRuntime(
+                ["python", "-c", "import time; time.sleep(30)"],
+                health_url=server.base_url[:-3], timeout=20)
+
+            async def scenario():
+                # 同一个事件循环内完成（子进程句柄绑定创建它的循环）
+                result = await rt.prepare({"model": "x"})
+                state = await rt.inspect()
+                released = await rt.release("test")
+                return result, state, released
+
+            result, state, released = asyncio.run(scenario())
+            self.assertTrue(result["ok"], result)
+            self.assertTrue(result["prepared"])
+            self.assertEqual(state["resident"], "loaded")
+            self.assertTrue(released["released"])
+
+    def test_managed_runtime_detects_early_exit(self):
+        from app.services.local_runtime import ManagedProcessRuntime
+        rt = ManagedProcessRuntime(
+            ["python", "-c", "import sys; sys.exit(3)"],
+            health_url="http://127.0.0.1:9", timeout=8)
+        result = asyncio.run(rt.prepare({}))
+        self.assertFalse(result["ok"], result)
+        self.assertIn("退出", result.get("readiness", ""))
+
     def test_external_runtime_does_not_claim_release(self):
         from app.services.local_runtime import ExternalRuntime
         rt = ExternalRuntime("http://127.0.0.1:11434/v1")

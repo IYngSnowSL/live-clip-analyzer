@@ -104,6 +104,7 @@ DEFAULTS: dict[str, Any] = {
         "runtime": "external",
         "model_profile": "",
         "runtime_command": [],
+        "runtime_timeout_seconds": 180,
     },
     "ai": {
         "base_url": "http://127.0.0.1:11434/v1",

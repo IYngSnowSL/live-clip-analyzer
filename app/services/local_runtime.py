@@ -135,29 +135,73 @@ class OllamaRuntime(ExternalRuntime):
 
 
 class ManagedProcessRuntime(LocalTextRuntime):
-    """本程序自己拉起的推理子进程：可以 terminate 并等待退出。"""
+    """本程序自己拉起的推理子进程：启动后必须**确认服务就绪**才算 prepared。
+
+    只 spawn 成功不代表模型加载好了；prepare 会轮询健康检查，
+    超时或进程提前退出都返回 ok=False，避免下游把"还没就绪"当成可用。
+    """
 
     name = "managed"
     manages_residency = True
 
-    def __init__(self, command: list[str] | None = None, *, profile: str = ""):
+    def __init__(self, command: list[str] | None = None, *, profile: str = "",
+                 health_url: str = "", model: str = "", timeout: float = 180.0):
         self.command = list(command or [])
         self.profile = profile
+        self.health_url = health_url
+        self.model = model
+        self.timeout = float(timeout)
         self.proc: asyncio.subprocess.Process | None = None
+
+    async def _wait_ready(self) -> dict:
+        """轮询健康检查，直到服务能返回 /models 或 /health。"""
+        if not self.health_url:
+            return {"ready": None, "detail": "未配置健康检查地址，无法确认就绪"}
+        deadline = asyncio.get_running_loop().time() + self.timeout
+        last = ""
+        async with httpx.AsyncClient(timeout=5.0, follow_redirects=False,
+                                     trust_env=False) as client:
+            while asyncio.get_running_loop().time() < deadline:
+                if self.proc is not None and self.proc.returncode is not None:
+                    return {"ready": False,
+                            "detail": f"推理进程提前退出（code {self.proc.returncode}）"}
+                for suffix in ("/health", "/models"):
+                    try:
+                        resp = await client.get(self.health_url + suffix)
+                        if resp.status_code < 300:
+                            return {"ready": True,
+                                    "detail": f"{suffix} -> {resp.status_code}"}
+                        last = f"{suffix} -> {resp.status_code}"
+                    except Exception as exc:  # noqa: BLE001
+                        last = f"{suffix} -> {type(exc).__name__}"
+                await asyncio.sleep(2.0)
+        return {"ready": False, "detail": f"等待就绪超时：{last}"}
 
     async def prepare(self, profile: dict) -> dict:
         if not self.command:
             return {"ok": False, "detail": "未配置托管运行时的启动命令"}
         if self.proc is not None and self.proc.returncode is None:
             return {"ok": True, "prepared": False, "detail": "子进程已在运行"}
+        model = str((profile or {}).get("model") or self.model or "")
+        port = str((profile or {}).get("port") or "")
+        cmd = [str(part).format(model=model, port=port, profile=self.profile)
+               for part in self.command]
         try:
             self.proc = await asyncio.create_subprocess_exec(
-                *self.command, stdin=asyncio.subprocess.DEVNULL,
+                *cmd, stdin=asyncio.subprocess.DEVNULL,
                 stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
         except Exception as exc:  # noqa: BLE001
             self.proc = None
             return {"ok": False, "detail": f"{type(exc).__name__}: {exc}"}
-        return {"ok": True, "prepared": True, "pid": self.proc.pid}
+        ready = await self._wait_ready()
+        return {"ok": bool(ready.get("ready")), "prepared": True,
+                "pid": self.proc.pid, "readiness": ready.get("detail")}
+
+
+    async def inspect(self) -> dict:
+        running = self.proc is not None and self.proc.returncode is None
+        return {"runtime": self.name, "resident": "loaded" if running else "absent",
+                "pid": self.proc.pid if running else None}
 
     async def release(self, reason: str) -> dict:
         proc = self.proc
@@ -195,5 +239,11 @@ def build_runtime(cfg) -> LocalTextRuntime:
     if mode == "ollama":
         return OllamaRuntime(base, model=model)
     command = list(getattr(getattr(cfg, "inference", None), "runtime_command", []) or [])
-    return ManagedProcessRuntime(command, profile=str(
-        getattr(getattr(cfg, "inference", None), "model_profile", "") or ""))
+    root = base[:-3] if base.endswith("/v1") else base
+    runtime_cfg = getattr(cfg, "inference", None)
+    return ManagedProcessRuntime(
+        command,
+        profile=str(getattr(runtime_cfg, "model_profile", "") or ""),
+        health_url=root.rstrip("/"),
+        model=model,
+        timeout=float(getattr(runtime_cfg, "runtime_timeout_seconds", 180) or 180))
