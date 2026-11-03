@@ -242,6 +242,33 @@ class RangeResponseTest(ApiTestBase):
         self.assertEqual(resp.content, payload[-16:])
 
 
+class RecoverApiTest(ApiTestBase):
+    def test_recover_from_failed_starts_task(self):
+        from unittest.mock import patch
+        tid = self.make_task(status="failed")
+        with patch("app.api.tasks.start_task", return_value=True) as started:
+            resp = self.client.post(f"/api/tasks/{tid}/recover")
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertTrue(started.called)
+        self.assertEqual(models.get_task(tid)["status"], "pending")
+
+    def test_recover_rejected_while_running(self):
+        tid = self.make_task(status="running")
+        resp = self.client.post(f"/api/tasks/{tid}/recover")
+        self.assertEqual(resp.status_code, 400)
+
+    def test_recover_conflict_when_start_refuses(self):
+        from unittest.mock import patch
+        tid = self.make_task(status="partial")
+        with patch("app.api.tasks.start_task", return_value=False):
+            resp = self.client.post(f"/api/tasks/{tid}/recover")
+        self.assertEqual(resp.status_code, 409)
+
+    def test_recover_missing_task(self):
+        resp = self.client.post("/api/tasks/nope/recover")
+        self.assertEqual(resp.status_code, 404)
+
+
 class BatchValidationTest(ApiTestBase):
     def test_directory_is_not_accepted_as_video(self):
         d = self.ws.root / "somedir"

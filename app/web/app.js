@@ -212,9 +212,12 @@ function renderCoverage(coverage) {
     box.classList.remove("hidden");
     const notes = (coverage.notes || []).slice(0, 4)
       .map((n) => `<li>${escapeHtml(String(n))}</li>`).join("");
-    box.innerHTML = `⚠️ <b>覆盖率未知</b>：旧任务或旧缓存没有覆盖率记录，无法确认是否完整。
-      ${(coverage.summary ? "（" + escapeHtml(coverage.summary) + "）" : "")}
-      ${notes ? "`<ul class=\"coverage-fail-list\">${notes}</ul>`" : ""}`;
+    const noteList = notes
+      ? '<ul class="coverage-fail-list">' + notes + "</ul>"
+      : "";
+    box.innerHTML = "⚠️ <b>覆盖率未知</b>：旧任务或旧缓存没有覆盖率记录，无法确认是否完整。" +
+      (coverage.summary ? "（" + escapeHtml(coverage.summary) + "）" : "") +
+      noteList;
     return;
   }
   const stages = coverage.stages || {};
