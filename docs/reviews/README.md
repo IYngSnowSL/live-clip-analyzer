@@ -1,5 +1,7 @@
 # 项目检查报告归档
 
+- [2026-11-03 DSH v0.6.0 实施审查](dsh-review-2026-11-03.md)：65 项原测试通过，但新增复现确认 9 个问题表现；附真实合成媒体验证。后续实施见 [DSH 下一轮任务](../handoff/DSH-next-tasks-2026-11-03.md)。
+
 - [2026-10-30 项目检查与修改建议](project-review-2026-10-30.md)：v0.5.9、提交 be4b41f 的检查快照，包含 22 项问题与 6 项工程改进建议。
 - [后端执行证据](project-audit-evidence.json)：隔离数据与模拟 AI 的流水线、真实 FFmpeg 导出及边界验证。
 - [前端执行证据](project-audit-frontend-evidence.json)：真实前端 JS 的 Node vm 行为验证。

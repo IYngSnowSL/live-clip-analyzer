@@ -1,0 +1,124 @@
+{
+  "head": "a663af5",
+  "production_config_unchanged": true,
+  "scope": "isolated deterministic behavior; no real models or cloud requests",
+  "observations": [
+    {
+      "name": "combined_partial_becomes_done",
+      "llm_coverage": {
+        "total": 2,
+        "ok": 1,
+        "failed": [
+          {
+            "start": 50,
+            "end": 100,
+            "error": "simulated_failure"
+          }
+        ],
+        "covered_seconds": 100.0,
+        "total_seconds": 100.0,
+        "ratio": 1.0
+      },
+      "combined_partial": true,
+      "saved_status": "done",
+      "saved_message": "打轴完成，共 1 个轴"
+    },
+    {
+      "name": "manifest_src_coordinates_not_read_by_coverage",
+      "coverage": {
+        "total": 2,
+        "ok": 2,
+        "failed": [],
+        "covered_seconds": 0,
+        "total_seconds": 20.0,
+        "ratio": 0.0
+      }
+    },
+    {
+      "name": "invalid_schema_reports_full_coverage",
+      "points": [],
+      "coverage": {
+        "total": 1,
+        "ok": 1,
+        "failed": [],
+        "covered_seconds": 10.0,
+        "total_seconds": 10.0,
+        "ratio": 1.0
+      },
+      "warnings": [
+        "[00:00:00-00:00:10] 模型返回缺少 points 数组"
+      ]
+    },
+    {
+      "name": "cross_window_fractional_ids_and_unverified_quote",
+      "accepted": [
+        {
+          "start": 0,
+          "end": 910.0,
+          "title": "t",
+          "reason": "\"FABRICATED QUOTE\" [999]",
+          "score": 8.0,
+          "sentence_ids": [
+            1,
+            2,
+            3
+          ]
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "name": "unknown_policy_mode_fails_open",
+      "mode": "strict_lcoal",
+      "strict": false,
+      "remote_url_passed": true
+    },
+    {
+      "name": "connection_test_ignores_auth_and_selected_model",
+      "normal_send_auth": false,
+      "connection_test_auth_sent": true,
+      "server_observed_auth": true,
+      "selected_model": "configured-model-not-first-in-list",
+      "tested_model": "local-model-4b",
+      "deep_ok": true
+    },
+    {
+      "name": "reaxle_accepts_inconsistent_partial_override",
+      "response": {
+        "ok": true
+      },
+      "requested_min": 99999,
+      "configured_max": 900
+    },
+    {
+      "name": "sentence_alignment_exceeds_target_max",
+      "intervals": [
+        [
+          0.0,
+          65.0
+        ],
+        [
+          65.0,
+          125.0
+        ]
+      ]
+    },
+    {
+      "name": "unfinished_export_listed_as_success",
+      "files": [
+        {
+          "filename": "clip_001_0.00s_2.00s_job.part.mp4",
+          "start": 0.0,
+          "end": 0.0,
+          "title": "",
+          "status": "ok",
+          "error": "",
+          "job_id": "",
+          "mode": "",
+          "fallback": false,
+          "size": 10
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "head": "a663af5",
+  "scope": "real FFmpeg/HTTP LLM mock/SQLite/SRT/export; ASR mocked; no model inference",
+  "source_duration": 6.5,
+  "manifest_intervals": [
+    [
+      0,
+      3
+    ],
+    [
+      3,
+      6
+    ],
+    [
+      6,
+      6.5
+    ]
+  ],
+  "status": "done",
+  "coverage": {
+    "stages": {
+      "asr": {
+        "total": 3,
+        "ok": 3,
+        "failed": [],
+        "covered_seconds": 6.5,
+        "total_seconds": 6.5,
+        "ratio": 1.0
+      },
+      "llm": {
+        "total": 1,
+        "ok": 1,
+        "failed": [],
+        "covered_seconds": 6.5,
+        "total_seconds": 6.5,
+        "ratio": 1.0
+      }
+    },
+    "ratio": 1.0,
+    "partial": false,
+    "conversion": {}
+  },
+  "axle_count": 1,
+  "srt_exists": true,
+  "export_ok": 1,
+  "export_bytes": [
+    46483
+  ],
+  "all_local_requests_without_authorization": true,
+  "ffmpeg_version": "ffmpeg version N-120864-g9a34ddc345-20250901 Copyright (c) 2000-2025 the FFmpeg developers",
+  "production_config_unchanged": true
+}

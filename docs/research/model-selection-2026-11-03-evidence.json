@@ -1,0 +1,155 @@
+{
+  "checked_date": "2026-11-03",
+  "source": "Hugging Face public API; no authentication, weight downloads or inference",
+  "models": [
+    {
+      "requested_id": "unsloth/Qwen3.5-4B-GGUF",
+      "url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF",
+      "id": "unsloth/Qwen3.5-4B-GGUF",
+      "revision": "e87f176479d0855a907a41277aca2f8ee7a09523",
+      "license": "apache-2.0",
+      "pipeline_tag": "image-text-to-text",
+      "selected_files": [
+        {
+          "name": "Qwen3.5-4B-Q4_K_M.gguf",
+          "bytes": 2740937888,
+          "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"
+        },
+        {
+          "name": "Qwen3.5-4B-Q5_K_M.gguf",
+          "bytes": 3143656608,
+          "sha256": "8814232b85594dcd46c50e5b8b29324a7efe9e746edbe8a3d1df3d3fce7aad39"
+        },
+        {
+          "name": "Qwen3.5-4B-UD-Q4_K_XL.gguf",
+          "bytes": 2912109728,
+          "sha256": "b252c5610a42ca82d20fe2a12813e9d069eed89292907e26c783eeb0bc961bc7"
+        },
+        {
+          "name": "mmproj-F16.gguf",
+          "bytes": 672423616,
+          "sha256": "cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864"
+        }
+      ]
+    },
+    {
+      "requested_id": "unsloth/Qwen3.5-9B-GGUF",
+      "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF",
+      "id": "unsloth/Qwen3.5-9B-GGUF",
+      "revision": "3885219b6810b007914f3a7950a8d1b469d598a5",
+      "license": "apache-2.0",
+      "pipeline_tag": "image-text-to-text",
+      "selected_files": [
+        {
+          "name": "Qwen3.5-9B-Q4_K_M.gguf",
+          "bytes": 5680522464,
+          "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"
+        },
+        {
+          "name": "Qwen3.5-9B-Q5_K_M.gguf",
+          "bytes": 6577841376,
+          "sha256": "dc2a39aef291f91a9116ad214058da0d86eb648743a124bd8c333787c4b9c91c"
+        },
+        {
+          "name": "Qwen3.5-9B-UD-Q4_K_XL.gguf",
+          "bytes": 5966095584,
+          "sha256": "6f5d30666c2d8ae16a306e616d95341dcf3cc46810df84d7e6f5a7d1e4c1b293"
+        },
+        {
+          "name": "mmproj-F16.gguf",
+          "bytes": 918166080,
+          "sha256": "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f"
+        }
+      ]
+    },
+    {
+      "requested_id": "unsloth/Qwen3-4B-Instruct-2507-GGUF",
+      "url": "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF",
+      "id": "unsloth/Qwen3-4B-Instruct-2507-GGUF",
+      "revision": "a06e946bb6b655725eafa393f4a9745d460374c9",
+      "license": "apache-2.0",
+      "pipeline_tag": null,
+      "selected_files": [
+        {
+          "name": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+          "bytes": 2497281120,
+          "sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597"
+        },
+        {
+          "name": "Qwen3-4B-Instruct-2507-Q5_K_M.gguf",
+          "bytes": 2889514080,
+          "sha256": "5bde5e9d883622acb02bf77fe7dcbc56a8b9a9ad4be78a72ca23a532658b4ecb"
+        },
+        {
+          "name": "Qwen3-4B-Instruct-2507-UD-Q4_K_XL.gguf",
+          "bytes": 2546340960,
+          "sha256": "4bbe1f2f8ebe69fad3be8e15d69f220b06448a9dd26f82d7d81cce88ebfc39fd"
+        }
+      ]
+    },
+    {
+      "requested_id": "Qwen/Qwen3.5-4B",
+      "url": "https://huggingface.co/Qwen/Qwen3.5-4B",
+      "id": "Qwen/Qwen3.5-4B",
+      "revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+      "license": "apache-2.0",
+      "pipeline_tag": "image-text-to-text"
+    },
+    {
+      "requested_id": "Qwen/Qwen3.5-9B",
+      "url": "https://huggingface.co/Qwen/Qwen3.5-9B",
+      "id": "Qwen/Qwen3.5-9B",
+      "revision": "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+      "license": "apache-2.0",
+      "pipeline_tag": "image-text-to-text"
+    },
+    {
+      "requested_id": "Qwen/Qwen3-4B-Instruct-2507",
+      "url": "https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507",
+      "id": "Qwen/Qwen3-4B-Instruct-2507",
+      "revision": "cdbee75f17c01a7cc42f958dc650907174af0554",
+      "license": "apache-2.0",
+      "pipeline_tag": "text-generation"
+    },
+    {
+      "requested_id": "Qwen/Qwen3-ASR-0.6B",
+      "url": "https://huggingface.co/Qwen/Qwen3-ASR-0.6B",
+      "id": "Qwen/Qwen3-ASR-0.6B",
+      "revision": "5eb144179a02acc5e5ba31e748d22b0cf3e303b0",
+      "license": "apache-2.0",
+      "pipeline_tag": "automatic-speech-recognition"
+    },
+    {
+      "requested_id": "Qwen/Qwen3-ASR-1.7B",
+      "url": "https://huggingface.co/Qwen/Qwen3-ASR-1.7B",
+      "id": "Qwen/Qwen3-ASR-1.7B",
+      "revision": "7278e1e70fe206f11671096ffdd38061171dd6e5",
+      "license": "apache-2.0",
+      "pipeline_tag": "automatic-speech-recognition"
+    },
+    {
+      "requested_id": "Qwen/Qwen3-ForcedAligner-0.6B",
+      "url": "https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B",
+      "id": "Qwen/Qwen3-ForcedAligner-0.6B",
+      "revision": "c7cbfc2048c462b0d63a45797104fc9db3ad62b7",
+      "license": "apache-2.0",
+      "pipeline_tag": "automatic-speech-recognition"
+    },
+    {
+      "requested_id": "Qwen/Qwen3-Embedding-0.6B",
+      "url": "https://huggingface.co/Qwen/Qwen3-Embedding-0.6B",
+      "id": "Qwen/Qwen3-Embedding-0.6B",
+      "revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+      "license": "apache-2.0",
+      "pipeline_tag": "feature-extraction"
+    },
+    {
+      "requested_id": "dropbox-dash/faster-whisper-large-v3-turbo",
+      "url": "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo",
+      "id": "dropbox-dash/faster-whisper-large-v3-turbo",
+      "revision": "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
+      "license": "mit",
+      "pipeline_tag": null
+    }
+  ]
+}
