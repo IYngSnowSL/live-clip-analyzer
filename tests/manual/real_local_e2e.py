@@ -10,6 +10,7 @@
 """
 import asyncio
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -87,10 +88,23 @@ class _Handler(BaseHTTPRequestHandler):
             body = {}
         self.server.requests.append({"path": self.path, "json": body,
                                      "auth": self.headers.get("authorization")})
-        content = json.dumps({"points": [{
-            "start_id": 1, "end_id": 4, "title": "真机冒烟切片",
-            "reason": "开场句适合做标题", "score": 8,
-        }]}, ensure_ascii=False)
+        # 从提示词里取第一条字幕，作为"逐字原话"证据（否则 evidence_ok=false）
+        quote = {}
+        try:
+            messages = body.get("messages") or []
+            text = messages[-1].get("content", "") if messages else ""
+            for line in text.splitlines():
+                m = re.match(r"\[(\d+)\] .*? (.+)$", line.strip())
+                if m:
+                    quote = {"sentence_id": int(m.group(1)), "text": m.group(2), "use": "开场"}
+                    break
+        except Exception:  # noqa: BLE001
+            quote = {}
+        point = {"start_id": 1, "end_id": 2, "title": "真机冒烟切片",
+                 "reason": "开场句适合做标题", "score": 8}
+        if quote:
+            point["quotes"] = [quote]
+        content = json.dumps({"points": [point]}, ensure_ascii=False)
         self._send({"choices": [{"message": {"content": content},
                                  "finish_reason": "stop"}],
                     "model": body.get("model", "")})

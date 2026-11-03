@@ -64,7 +64,8 @@ class ValidatePointsTest(unittest.TestCase):
 
     def test_sentence_ids_map_to_full_sentences(self):
         points, warnings, outcome = self._validate({"points": [
-            {"start_id": 2, "end_id": 3, "title": "t", "reason": "r", "score": 8}]})
+            {"start_id": 2, "end_id": 3, "title": "t", "reason": "r", "score": 8,
+             "quotes": [{"sentence_id": 2, "text": "第二句", "use": "开场"}]}]})
         self.assertEqual(outcome, PARSE_OK)
         self.assertEqual(warnings, [])
         self.assertEqual(points[0]["start"], 5.0)
@@ -106,7 +107,8 @@ class ValidatePointsTest(unittest.TestCase):
             {"start": 5, "end": 1, "score": 8},
             {"start": 1, "end": 5, "score": float("nan")},
             {"start": -5, "end": 500, "score": 9},
-            {"start": 5, "end": 10, "score": 8, "title": "ok"},
+            {"start": 5, "end": 10, "score": 8, "title": "ok",
+             "quotes": [{"sentence_id": 2, "text": "第二句", "use": "笑点"}]},
         ]}
         points, warnings, outcome = self._validate(payload)
         self.assertEqual(outcome, PARSE_OK)

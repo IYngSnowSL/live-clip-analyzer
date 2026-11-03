@@ -1,5 +1,5 @@
 {
-  "collected_at": "2026-11-03T14:49:48.911Z",
+  "collected_at": "2026-11-03T15:43:45.155Z",
   "source": "modelscope.cn（huggingface.co 与 cdn-lfs 均 TimeoutError；GitHub 可达但无权重）",
   "pinned": {
     "repo": "unsloth/Qwen3.5-4B-GGUF",
@@ -9,12 +9,12 @@
     "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"
   },
   "download": {
-    "state": "running",
-    "source": "https://www.modelscope.cn/models/unsloth/Qwen3.5-4B-GGUF/resolve/master/Qwen3.5-4B-Q4_K_M.gguf",
-    "bytes": 503316480,
+    "state": "done",
+    "bytes": 2740937888,
     "total": 2740937888,
-    "mbps": 0.79,
-    "elapsed": 634.2
+    "sha256": "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+    "sha256_ok": true,
+    "path": "E:\\AIModels\\live-clip-analyzer\\Qwen3.5-4B-Q4_K_M.gguf"
   },
   "runtime": {
     "llama_cpp_github_asset_mbps": 0.04,
@@ -25,5 +25,23 @@
       "cmake": false,
       "msvc": false
     }
-  }
+  },
+  "runtime_attempts": [
+    {
+      "method": "GitHub llama.cpp CUDA 资产",
+      "result": "失败",
+      "detail": "287 MB 资产实测约 0.04 MB/s，需约 2 小时"
+    },
+    {
+      "method": "llama-cpp-python PyPI 预编译 wheel",
+      "result": "失败",
+      "detail": "无 win_amd64 版本（pip download --only-binary 报 none）"
+    },
+    {
+      "method": "llama-cpp-python 源码构建（mingw + CMake）",
+      "result": "失败",
+      "detail": "pip 安装 cmake 时 pypi.org 读超时；本机无 MSVC"
+    }
+  ],
+  "verified": "4B 权重已按任务书 SHA-256 校验通过；运行时仍未安装，无法加载"
 }
