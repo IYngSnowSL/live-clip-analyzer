@@ -87,5 +87,31 @@ ADR-0007 确定了目标（严格本地、质量优先、GPU 分阶段串行、�
 
 - 本机没有可用的本地文本模型运行时，所以"4B 还是 9B、质量是否够"没有结论（S5）。
 - 没有真实录像的端到端计时数据；ffmpeg 未加入 PATH（实际位于
-  `D:fmpegfmpeg-master-latest-win64-gpl-sharedin`，文件已核实存在），本会话未复现完整链路。
+  `D:/ffmpeg/ffmpeg-master-latest-win64-gpl-shared/bin`，文件已核实存在），本会话未复现完整链路。
 - 语义合并（E03）目前是"句子边界 + 时间重叠 + 文本规则"，未引入 embedding。
+
+## 2026-11-03 修订：审查后的九项修正
+
+独立审查（docs/reviews/dsh-review-2026-11-03.md）指出"完成"结论不成立，本文据实修正：
+
+1. **覆盖率只有一条链**（F01）：StageCoverage → TaskCoverage → 数据库/API/页面。
+   ASR 读 src 坐标；LLM 只把成功块计入；分母是"计划分析区间并集"而不是整段媒体，
+   否则片头静音会把全量覆盖压成 93%。旧格式覆盖率一律视为 unknown。
+2. **块结果有状态**（F02）：success_with_points / success_empty / partial_invalid /
+   protocol_invalid；输出截断（finish_reason=length）算失败。合法空结果才是成功。
+3. **证据结构化**（F03）：只认本块发送过的整数句子 ID；区间必须完整落在块内；
+   新增 quotes（句子归属 + 原文子串核对），reason 里不存在的 [NNN] 引用直接摘除。
+4. **策略 fail-closed**（F04）：未知 inference.mode 构造即拒绝；严格本地 bearer
+   不再用全局云密钥兜底；连通测试与任务共用同一套目标/认证解析。
+5. **运行时生命周期独立成适配器**（F05）：none/external/ollama/managed；
+   卸载未确认会阻塞下一冲突阶段；ASR 显存预检移入阶段锁；诊断探测也参与协调。
+6. **处理身份**（F06）：source / asr / llm 三层身份 + 块级账本；只有身份一致且
+   干净成功的块可复用；token 预算把指令、输出预留与余量一起核算。
+7. **探测按选定模型**（F07）：不再取模型列表第一项；返回配置版本与已验证能力；
+   asr/vision 只列模型并标注 listed_only。
+8. **长度口径**（F08）：重打先合并完整配置再校验；句子对齐不得越过 target_max；
+   最终长度复核无条件执行；默认 target_max 恢复 3600。
+9. **导出发布**（F09）：临时文件进 .staging，列表排除 .part.mp4。
+
+代价：覆盖率分母改为"计划区间"后，**完全没有字幕的时段不再算失败**——这是刻意的，
+因为静音不是分析失败；真正的失败块仍会以区间形式出现在 failed_intervals 里。

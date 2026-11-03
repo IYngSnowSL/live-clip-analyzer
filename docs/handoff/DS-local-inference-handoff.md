@@ -1,6 +1,6 @@
 # DS 交接：严格本地打轴与完整问题修复
 
-> 2026-11-03 复核：本文件的原始目标保留；后续追加的 S0–S4 完成表属于 DSH 初步自评，已被 [独立审查](../reviews/dsh-review-2026-11-03.md) 发现缺口，不能作为最终验收。当前工作安排以 [DSH 下一轮任务与设计](DSH-next-tasks-2026-11-03.md) 为准。
+> 2026-11-03 复核：本文件的原始目标保留；后续追加的 S0–S4 完成表属于 DSH 初步自评，已被 [独立审查](../reviews/dsh-review-2026-11-03.md) 发现缺口，不能作为最终验收。当前工作安排以 [DSH 总执行任务书](DSH-next-tasks-2026-11-03.md) 和 [执行与验收状态表](DSH-execution-status.md) 为准。
 
 整理日期：2026-10-31；网络核查日期：2026-10-30，本机全盘复核：2026-10-31。仓库：`D:\GitRepository\live-clip-analyzer`。检查基准：v0.5.9 / `be4b41f`，分支 main。
 
@@ -166,7 +166,7 @@
 
 **结论先行：S0–S4 的代码与测试已落地；S5（真实模型质量比较）尚未开始。**
 本机没有可用的本地文本模型运行时（Ollama / llama.cpp / 聊天 GGUF 都没有），
-ffmpeg 未加入 PATH（实际位于 `D:fmpegfmpeg-master-latest-win64-gpl-sharedin`，
+ffmpeg 未加入 PATH（实际位于 `D:/ffmpeg/ffmpeg-master-latest-win64-gpl-shared/bin`，
 文件已核实存在），因此"真实素材上质量如何""4B 还是 9B"仍然**没有实测结论**。
 
 | 阶段 | 状态 | 证据 | 缺口 |

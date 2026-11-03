@@ -35,19 +35,22 @@
 
 ## ⚠️ 当前状态（如实说明，请先读）
 
-本版本把**推理边界**做成了"严格本地"：ASR 与内容分析只允许访问本机回环地址
-（`127.0.0.1` / `localhost` / `::1`），**失败也不会回退云端**。
+本版本同时做了两件事：**严格本地推理边界** + **2026-11-03 审查提出的 9 项缺陷修复**。
 
-- ✅ 代码层已完成：请求边界、认证语义、全局 GPU 阶段串行、覆盖率与部分失败、
-  时间坐标与输出校验、审查报告 22 项问题与 6 项工程建议的对应修复、65 项自动化回归。
-- ❌ **尚未完成**：本机还没有安装可用的本地文本模型运行时（Ollama / llama.cpp 均未安装，
-  也没有通用聊天权重的 GGUF）。因此"真实素材上的质量好不好、4B 还是 9B"仍然**没有实测结论**。
-- ⚠️ `ffmpeg` 未加入 PATH（本机实际位于 `D:fmpegfmpeg-master-latest-win64-gpl-sharedin`，
-  2026-11-03 已核实文件存在），因此本会话没有跑通真实的"视频 → 切片"端到端流程；
-  相关路径由单元与集成测试覆盖，不等同于真机验证。
+- ✅ 推理边界：ASR 与内容分析只允许本机回环地址（`127.0.0.1` / `localhost` / `::1`），
+  **失败也不回退云端**；本地无认证时明确不发送 `Authorization`。
+- ✅ 审查 F01–F09 已修复并有回归：覆盖率协议统一、块结果分类、块内句 ID 与结构化原话证据、
+  策略 fail-closed、运行时生命周期、处理身份与块账本、按选定模型探测、
+  重打合并校验与长度口径、导出临时文件隔离。自动化回归 **104 项**。
+- ✅ **真机验证（2026-11-03）**：真实 GPU Whisper + 真实 FFmpeg + 模拟 LLM，跑通
+  "合成视频 → 转写 6 句 → SRT → 打轴 → 快切导出（59,518 字节）"，覆盖率 100%；
+  证据在 [docs/handoff/evidence/2026-11-03/](docs/handoff/evidence/2026-11-03/)。
+- ❌ **仍未完成**：本机没有本地文本模型运行时（Ollama / llama.cpp 均未安装；
+  `huggingface.co` 当前不可达，权重下载不了）。所以"4B 还是 9B、真实素材质量如何"
+  **没有任何实测结论**；真实浏览器验收与长录播压测也没做。
 
-也就是说：**能保证"不会偷偷上云"，还不能保证"本地模型够好用"**。
-后者需要按下面「接入本地模型」部署后，用真实样片做比较（方法见 `docs/handoff/`）。
+也就是说：**能保证"不会偷偷上云"，也能用真实转写跑通全链路，但还不能保证"本地模型够好用"**。
+后者需要接入本地模型后，用真实样片做比较（方法见 `docs/handoff/`）。
 
 ## ✨ 功能特性
 
@@ -176,9 +179,17 @@ python run.py
 python -m unittest discover -s tests -t . -v
 ```
 
-65 项用例覆盖：请求边界与认证语义、配置校验、模型输出校验、长度约束、时间坐标、
-覆盖率、弹幕峰值、复核合并、密钥不外发、Range 流式、重新打轴单飞、取消恢复、
+104 项用例覆盖：请求边界与认证语义、配置校验与预算核算、模型输出校验（块内句 ID / 原话证据）、
+覆盖率协议（含偏移起点）、长度约束与句子对齐、时间坐标、块级账本与身份失效、运行时生命周期
+（假运行时）、导出暂存与发布、弹幕峰值、复核合并、密钥不外发、Range 流式、
+重新打轴单飞与取消恢复、2026-11-03 审查 F01–F09 的反向断言、
 前端纯逻辑（需本机 `node`，没有则跳过并如实标注）。
+
+真机冒烟（需要本机 whisper 程序/权重与 ffmpeg）：
+
+```bat
+python -X utf8 tests/manual/real_local_e2e.py
+```
 
 ## ⚙️ 关键配置
 
@@ -188,6 +199,7 @@ inference:
   mode: strict_local      # strict_local 只允许本机回环；allow_remote 仅用于调试
   text_concurrency: 1     # 本地文本模型并发（8GB 单卡建议 1）
   gpu_serial: true        # Whisper 与文本模型跨任务分阶段串行
+  runtime: external       # none / external / ollama / managed（模型驻留由谁管理）
 
 ai:
   base_url: http://127.0.0.1:11434/v1   # 本机 OpenAI 兼容服务（Ollama 默认端口）
@@ -197,6 +209,7 @@ ai:
   asr_model: ""           # asr.engine=api 才用
   timeout: 300
   concurrency: 2
+  num_ctx: 8192           # 本地模型上下文窗口（预算核算上限）
   endpoints:              # 每个能力可单独指定地址/密钥/认证方式
     llm: {base_url: "", api_key: "", auth_mode: ""}
     vision: {base_url: "", api_key: "", auth_mode: ""}
@@ -209,6 +222,8 @@ axle:
   target_max_seconds: 900       # 目标最长（软约束：超过就拆）
   hard_max_seconds: 3600        # 硬上限（硬约束：独立生效，不会被 target_max 抬高）
   prompt_token_budget: 6000     # 单次提示词输入预算，超出按句子边界细分（不截断）
+  output_reserve_tokens: 1200   # 为模型输出预留
+  prompt_safety_margin: 200     # 安全余量（含在 num_ctx 核算里）
   min_axle_seconds: 20
   merge_gap_seconds: 30
   max_axles: 100
@@ -255,6 +270,7 @@ asr:
 | GET | `/api/tasks/{id}/axles.csv` | 轴清单 CSV |
 | GET | `/api/tasks/{id}/subtitle` | SRT 字幕内容与路径 |
 | POST | `/api/tasks/{id}/subtitle/rebuild` | 用已有 ASR 缓存重建 SRT（不调用 LLM） |
+| POST | `/api/tasks/{id}/recover` | 恢复失败/部分任务：身份一致则复用转写，块账本只重算失效块 |
 | GET | `/api/tasks/{id}/video` | 视频预览（Range 分块流式） |
 | POST | `/api/tasks/{id}/export` | 导出切片（`axle_ids` 或 `clips`，`accurate` 显式 true/false） |
 | GET | `/api/tasks/{id}/exports` | 导出结果列表（含失败项与精确小数时间） |

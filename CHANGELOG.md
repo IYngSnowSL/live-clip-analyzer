@@ -1,5 +1,74 @@
 # Changelog
 
+## v0.6.1 — 关闭 2026-11-03 审查 F01–F09
+
+审查报告 `docs/reviews/dsh-review-2026-11-03.md` 给出 9 个可复现缺陷。
+本版本把 9 个复现逐条转成"期望正确行为"的回归（`tests/test_regressions_2026_11_03.py`），
+并补一次真机冒烟。回归从 65 项增加到 **104 项**。
+
+### 覆盖率协议（F01）
+
+- 统一为 StageCoverage → TaskCoverage → 数据库/API/页面，**只有一条链**
+- ASR 覆盖率改读 `src_start/src_end`（旧实现读 `start/end` 得到 0%）
+- LLM 覆盖率只把成功块计入并集；分母改为"计划分析区间并集"
+- 修复绝对坐标被按 `[0, total]` 裁剪导致片头静音被算成缺口
+- `_finalize_status` 只接受 TaskCoverage；旧格式一律 `unknown`，不再伪造 100%
+
+### 块结果与证据（F02 / F03）
+
+- 块结果分四类：`success_with_points` / `success_empty` / `partial_invalid` / 失败；
+  协议无效（缺 points）与输出截断（`finish_reason=length`）都算失败
+- 输出校验只用**本块发送过的整数句子 ID**；区间必须完整落在块内
+- 新增结构化 `quotes`（句子归属 + 原文子串核对），
+  reason 里不存在的 `[NNN]` 引用直接摘除；证据不通过会标记 `evidence_ok=false`
+- 合并/拆分后按子区间重新筛选证据
+
+### 请求边界与运行时（F04 / F05 / F07）
+
+- 未知 `inference.mode`（如 `strict_lcoal`）**构造即拒绝**，不再 fail-open 允许远端
+- 严格本地 + `auth_mode=bearer` 且没有端点专用密钥时**不再用全局云密钥兜底**
+- 连通测试改走 `AIClient`，与任务共用同一套目标/认证解析（含 `auth_mode=none`）
+- 新增 `app/services/local_runtime.py`：none / external / ollama / managed 四种驻留管理；
+  卸载未确认会阻塞下一个冲突阶段
+- ASR 显存预检移入阶段锁内；诊断探测也参与 GPU 阶段协调
+- 能力探测只测**配置选定的模型**（不再取模型列表第一项），返回配置版本与已验证能力；
+  asr / vision 只列模型并明确标注 `listed_only`
+
+### 缓存、预算与长度（F06 / F08）
+
+- 新增 `app/services/identity.py`：素材身份（路径/大小/mtime/首尾指纹）、
+  转写身份（模型与参数）、分析身份，以及**块级账本**；只有身份一致且干净成功的块可复用
+- 顶层 `asr.json` 必须与 `asr_meta.json` 身份一致才复用
+- token 预算把系统提示、任务指令、输出预留与安全余量一起核算，并校验
+  `prompt_token_budget + output_reserve_tokens + prompt_safety_margin <= ai.num_ctx`
+- 重打先合并当前完整配置再校验（只传 `target_min=99999` 会被拒）
+- 句子对齐不得越过 `target_max`；最终长度复核无条件执行；默认 `target_max` 恢复 3600
+- 新增 `POST /api/tasks/{id}/recover`：复用已完成转写与成功块，只重算失效部分
+
+### 导出（F09）
+
+- 未完成产物写入 `exports/.staging/`，成品只在原子发布后可见
+- 列表排除 `*.part.mp4`；失败项仍通过元数据保留
+
+### 其他修复
+
+- 英文词级拼接丢失空格：`Thisisashort...` → `This is a short...`
+
+### 真机验证（L3：真实媒体 + 真实 Whisper，文本模型为模拟）
+
+- 合成 12 秒视频 → 真实 GPU Whisper 转写 6 句 → SRT 321 字符 → 打轴 1 个 →
+  快切导出 59,518 字节；覆盖率 100%；发往本机服务的 LLM 请求**不带 Authorization**
+- 复现：`python -X utf8 tests/manual/real_local_e2e.py`
+- 证据：`docs/handoff/evidence/2026-11-03/real-local-e2e.json`
+
+### 仍未完成（如实记录）
+
+- 本机无本地文本模型运行时；`huggingface.co` 当前不可达（TimeoutError），
+  T06 的权重下载与 T08 的 4B/9B 比较**没有开始**
+- 真实浏览器（L5）与完整录播（L6）验收未做
+- 没有 CI workflow（E01 只到"有回归"这一步）
+
+
 ## v0.6.0 — 严格本地推理边界 + 审查问题分阶段修复
 
 本轮按交接文档（`docs/handoff/DS-local-inference-handoff.md`）的 S0–S4 实施，
@@ -81,7 +150,7 @@
 ### 未完成（如实记录）
 
 - 本机未安装 Ollama / llama.cpp / 聊天 GGUF，**没有真实本地模型的生成质量与速度数据**
-- ffmpeg 未加入 PATH（实际位于 `D:fmpegfmpeg-master-latest-win64-gpl-sharedin`，
+- ffmpeg 未加入 PATH（实际位于 `D:/ffmpeg/ffmpeg-master-latest-win64-gpl-shared/bin`，
   文件已核实存在），**没有跑通真实视频端到端**；只有模拟与单元级验证
 - S5 的样片比较、阈值确定、长录播验证、最终模型选型全部待做
 
