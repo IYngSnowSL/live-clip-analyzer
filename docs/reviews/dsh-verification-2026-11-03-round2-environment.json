@@ -1,0 +1,73 @@
+{
+  "review_date": "2026-11-03",
+  "collected_at": "2026-11-03T15:19:28.764277+00:00",
+  "head": "e01253fa6590587a139e746d31e06045310304f7",
+  "frontend_checks": [
+    {
+      "file": "frontend_check.mjs",
+      "sha256": "384ddb17017796e0ec2957d36e2c19792e0fde6aa708d2105a07b9d6f3fce5b7",
+      "exit_code": 0,
+      "stdout": "前端逻辑检查通过（dirOf / tsvCell / buildAxlesTsv）\n",
+      "stderr": "",
+      "limit": "Node vm and DOM/API stubs; not a real browser"
+    },
+    {
+      "file": "frontend_async_check.mjs",
+      "sha256": "62e79e2c70f10993741285ac16793de660a86eb2cc33f58248f2df5eaf14f19d",
+      "exit_code": 0,
+      "stdout": "前端检查通过（R12 异步归属×3 / R13 弹幕来源×4 / 覆盖率面板×3；反向对照 2 项）\n",
+      "stderr": "",
+      "limit": "Node vm and DOM/API stubs; not a real browser"
+    }
+  ],
+  "model_files": [
+    {
+      "file": "E:\\AIModels\\live-clip-analyzer\\Qwen3.5-4B-Q4_K_M.gguf",
+      "exists": false,
+      "expected_bytes": 2740937888,
+      "verified_complete": false
+    },
+    {
+      "file": "E:\\AIModels\\live-clip-analyzer\\Qwen3.5-9B-Q4_K_M.gguf",
+      "exists": false,
+      "expected_bytes": 5680522464,
+      "verified_complete": false
+    }
+  ],
+  "download_progress_snapshot": {
+    "state": "running",
+    "source": "https://www.modelscope.cn/models/unsloth/Qwen3.5-4B-GGUF/resolve/master/Qwen3.5-4B-Q4_K_M.gguf",
+    "bytes": 897581056,
+    "total": 2740937888,
+    "mbps": 0.37,
+    "elapsed": 2415.1
+  },
+  "runtime_archives": [
+    {
+      "file": "E:\\AIModels\\live-clip-analyzer\\.download\\llama-b12069-bin-win-cuda-12.4-x64.zip",
+      "bytes": 14794752
+    }
+  ],
+  "runtime_path_commands": {
+    "llama-server": null,
+    "ollama": null,
+    "lms": null,
+    "cmake": null
+  },
+  "runtime_exes_under_model_root": [],
+  "current_config_nonsecret": {
+    "mode": "strict_local",
+    "runtime": "external",
+    "gpu_serial": true,
+    "llm_endpoint_allowed_by_policy": false,
+    "asr_engine": "local",
+    "whisper_model_exists": true
+  },
+  "dependency_versions": {
+    "fastapi": "0.141.1",
+    "httpx": "0.28.1",
+    "pydantic": "2.10.3",
+    "PyYAML": "6.0.2"
+  },
+  "limits": "bounded model-root/PATH recheck, not a full-machine inventory; download snapshot can change; no installation/download started by this verification"
+}

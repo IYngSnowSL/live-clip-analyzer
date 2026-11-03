@@ -1,0 +1,109 @@
+{
+  "review_date": "2026-11-03",
+  "collected_at": "2026-11-03T15:09:27.611332+00:00",
+  "head": "e01253fa6590587a139e746d31e06045310304f7",
+  "elapsed_seconds": 14.321,
+  "exit_code": 0,
+  "real_config_unchanged": true,
+  "python_non_loopback_attempts": [],
+  "payload": {
+    "ok": true,
+    "task_status": "done",
+    "message": "打轴完成，共 1 个轴（转写覆盖 100%（1/1 块）；内容分析覆盖 100%（1/1 块））",
+    "asr_segments": 5,
+    "asr_first_3": [
+      {
+        "start": 0.0,
+        "end": 0.36,
+        "text": "Hello."
+      },
+      {
+        "start": 1.08,
+        "end": 2.84,
+        "text": "This is a short test of local"
+      },
+      {
+        "start": 2.84,
+        "end": 3.46,
+        "text": "transcription."
+      }
+    ],
+    "srt_chars": 258,
+    "axles": [
+      {
+        "start": 0.0,
+        "end": 6.32,
+        "title": "真机冒烟切片",
+        "quotes": [],
+        "evidence_ok": true
+      }
+    ],
+    "coverage": {
+      "version": 2,
+      "status": "complete",
+      "ratio": 1.0,
+      "partial": false,
+      "known": true,
+      "summary": "转写覆盖 100%（1/1 块）；内容分析覆盖 100%（1/1 块）",
+      "stages": {
+        "asr": {
+          "stage": "asr",
+          "total": 1,
+          "ok": 1,
+          "degraded": 0,
+          "covered_seconds": 7.78,
+          "total_seconds": 7.78,
+          "ratio": 1.0,
+          "complete": true,
+          "failed": [],
+          "degraded_items": [],
+          "pending": [],
+          "covered_intervals": [
+            [
+              0.0,
+              7.778
+            ]
+          ],
+          "warnings": []
+        },
+        "llm": {
+          "stage": "llm",
+          "total": 1,
+          "ok": 1,
+          "degraded": 0,
+          "covered_seconds": 6.96,
+          "total_seconds": 6.96,
+          "ratio": 1.0,
+          "complete": true,
+          "failed": [],
+          "degraded_items": [],
+          "pending": [],
+          "covered_intervals": [
+            [
+              0.0,
+              6.96
+            ]
+          ],
+          "warnings": []
+        }
+      },
+      "notes": [
+        "块账本：{\"total\": 1, \"reusable\": 1, \"reused\": 0, \"discarded\": \"\"}"
+      ],
+      "force_partial": false,
+      "failed_intervals": []
+    },
+    "llm_requests": 1,
+    "llm_auth_header": null,
+    "exports": [
+      {
+        "filename": "clip_001_0.00s_6.32s_e2e.mp4",
+        "status": "ok",
+        "size": 55807
+      }
+    ],
+    "limits": "真实 ASR + 真实 FFmpeg + 模拟 LLM；不能证明文本模型质量"
+  },
+  "execution_log": "[local-asr] 引擎: D:\\AdobE\\VideoCaptioner\\resource\\bin\\Faster-Whisper-XXL\\faster-whisper-xxl.exe（device=cuda, compute=default, batched=True, beam=5, 热词=无, 回退CPU=False, GPU串行=True）\n[local-asr] chunk_0000.mp3 语言=en，段落 1 个\n[local-asr] chunk_0000.mp3 完成: 精细化后 5 句\n",
+  "limits": "real CUDA Whisper large-v2 and FFmpeg; synthetic English speech; mock text LLM; Python-only socket guard does not observe subprocess networking; unique temporary workspace deleted"
+}

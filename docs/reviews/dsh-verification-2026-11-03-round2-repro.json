@@ -1,0 +1,248 @@
+{
+  "review_date": "2026-11-03",
+  "head": "e01253fa6590587a139e746d31e06045310304f7",
+  "cases": [
+    {
+      "id": "V01",
+      "issue": "queued GPU waiter bypasses release failure",
+      "expected": "queued ASR must be blocked",
+      "observed": {
+        "events": [
+          "ASR entered after failed LLM release"
+        ],
+        "release_failure": "still resident"
+      },
+      "issue_reproduced": true
+    },
+    {
+      "id": "V02",
+      "issue": "Ollama unknown residency treated as released",
+      "expected": "503/unknown must not confirm release",
+      "observed": {
+        "released": true,
+        "reason": "test",
+        "state": {
+          "runtime": "ollama",
+          "resident": "unknown",
+          "detail": "/api/ps 返回 503"
+        },
+        "detail": ""
+      },
+      "issue_reproduced": true
+    },
+    {
+      "id": "V03",
+      "issue": "runtime bypasses effective endpoint and strict-local policy",
+      "expected": "use resolved local LLM target; reject non-loopback",
+      "observed": {
+        "strict_mode": "strict_local",
+        "runtime_root": "https://example.invalid",
+        "actual_mock_requests": [
+          "https://example.invalid/api/ps"
+        ],
+        "llm_override": "http://127.0.0.1:8080/v1"
+      },
+      "issue_reproduced": true
+    },
+    {
+      "id": "V04",
+      "issue": "partial ASR cache prevents retry",
+      "expected": "retry missing ASR blocks before proceeding",
+      "observed": {
+        "asr_call_count": 0,
+        "task_status": "partial",
+        "asr_ratio": 0.5,
+        "failed_asr_chunks": [
+          {
+            "key": "chunk_0001.mp3",
+            "start": 10.0,
+            "end": 20.0,
+            "error": "failed"
+          }
+        ]
+      },
+      "issue_reproduced": true
+    },
+    {
+      "id": "V05",
+      "issue": "changed source reuses stale audio chunks",
+      "expected": "invalidate extraction artifacts when source changes",
+      "observed": {
+        "source_identity_changed": true,
+        "old_chunk_sha256": "d82d114cc6d3438066a93c89f49a4259e9de23b7bd6a49dc4723968f5b70db20",
+        "after_replacement_chunk_sha256": "d82d114cc6d3438066a93c89f49a4259e9de23b7bd6a49dc4723968f5b70db20",
+        "fresh_extract_sha256": "9a1c21e1b501630759f088b6cf23ac1575906002bfa138f9d1ab425e776bd924"
+      },
+      "issue_reproduced": true
+    },
+    {
+      "id": "V06",
+      "issue": "processing identity omits effective settings",
+      "expected": "subtitle width and effective endpoint change identities",
+      "observed": {
+        "subtitle_width_changes_asr_identity": false,
+        "effective_llm_endpoint_changes_identity": false
+      },
+      "issue_reproduced": true
+    },
+    {
+      "id": "V07",
+      "issue": "success_empty is not stored in block ledger",
+      "expected": "second identical run reuses valid empty result",
+      "observed": {
+        "model_calls_for_two_identical_runs": 2,
+        "ledger_stats": {
+          "total": 0,
+          "reusable": 0,
+          "reused": 0,
+          "discarded": ""
+        }
+      },
+      "issue_reproduced": true
+    },
+    {
+      "id": "V08",
+      "issue": "successful LLM blocks lost on cancellation/restart",
+      "expected": "persist each completed block before job ends",
+      "observed": {
+        "successful_blocks_in_memory": 1,
+        "ledger_persisted_before_cancel": false
+      },
+      "issue_reproduced": true
+    },
+    {
+      "id": "V09",
+      "issue": "missing quotes accepted as verified evidence",
+      "expected": "missing evidence must be unverified/degraded",
+      "observed": {
+        "outcome": "ok",
+        "warnings": [],
+        "point": {
+          "start": 0,
+          "end": 10,
+          "title": "unverified",
+          "reason": "FABRICATED words never spoken",
+          "score": 8.0,
+          "sentence_ids": [
+            1
+          ],
+          "quotes": [],
+          "evidence_ok": true
+        }
+      },
+      "issue_reproduced": true
+    },
+    {
+      "id": "V10",
+      "issue": "split pieces retain out-of-range reason",
+      "expected": "rebuild reason/title/evidence for each piece",
+      "observed": {
+        "first_part": {
+          "start": 0.0,
+          "end": 60.0,
+          "score": 8,
+          "title": "end joke（第 1/2 段）",
+          "reason": "[002] end words form the punchline",
+          "evidence_ok": false,
+          "quotes": [],
+          "part_index": 1,
+          "part_total": 2
+        },
+        "number_of_parts": 2
+      },
+      "issue_reproduced": true
+    },
+    {
+      "id": "V11",
+      "issue": "probe accepts invalid schema and wrong response model",
+      "expected": "reject malformed point/schema or unmatched identity",
+      "observed": {
+        "ok": true,
+        "model": "selected-model",
+        "response_model": "different-model",
+        "json_ok": true,
+        "verified_capabilities": [
+          "chat_completions",
+          "json_output"
+        ]
+      },
+      "issue_reproduced": true
+    },
+    {
+      "id": "V12",
+      "issue": "successful silent ASR chunk classified as failed",
+      "expected": "distinguish a parsed empty success from missing/failed output",
+      "observed": {
+        "stage": "asr",
+        "total": 2,
+        "ok": 1,
+        "degraded": 0,
+        "covered_seconds": 10.0,
+        "total_seconds": 20.0,
+        "ratio": 0.5,
+        "complete": false,
+        "failed": [
+          {
+            "key": "chunk_0001.mp3",
+            "start": 10.0,
+            "end": 20.0,
+            "error": "转写无输出（程序失败或该块为空）"
+          }
+        ],
+        "degraded_items": [],
+        "pending": [],
+        "covered_intervals": [
+          [
+            0.0,
+            10.0
+          ]
+        ],
+        "warnings": []
+      },
+      "issue_reproduced": true
+    },
+    {
+      "id": "V13",
+      "issue": "missing ASR manifest file counted as successful coverage",
+      "expected": "missing planned file must be failed/pending and never complete",
+      "observed": {
+        "stage": "asr",
+        "total": 2,
+        "ok": 2,
+        "degraded": 0,
+        "covered_seconds": 20.0,
+        "total_seconds": 20.0,
+        "ratio": 1.0,
+        "complete": true,
+        "failed": [],
+        "degraded_items": [],
+        "pending": [],
+        "covered_intervals": [
+          [
+            0.0,
+            20.0
+          ]
+        ],
+        "warnings": []
+      },
+      "issue_reproduced": true
+    },
+    {
+      "id": "V14",
+      "issue": "oversized single sentence still becomes an oversized request block",
+      "expected": "split/degrade/reject before request when total exceeds context",
+      "observed": {
+        "planned_blocks": 1,
+        "estimated_total_tokens": 11836,
+        "configured_budget": 6000,
+        "configured_context": 8192
+      },
+      "issue_reproduced": true
+    }
+  ],
+  "issue_reproduced_count": 14,
+  "real_config_unchanged": true,
+  "non_loopback_attempts": [],
+  "execution_log": "[local-asr] 引擎: D:\\ZLKY-AllINone\\AnaCondaPack\\python.exe（device=cpu, compute=default, batched=True, beam=5, 热词=无, 回退CPU=False, GPU串行=True）\n[local-asr] chunk_0000.mp3 完成: 精细化后 1 句\n[local-asr] 引擎: D:\\ZLKY-AllINone\\AnaCondaPack\\python.exe（device=cpu, compute=default, batched=True, beam=5, 热词=无, 回退CPU=False, GPU串行=True）\n[local-asr] chunk_0000.mp3 完成: 精细化后 1 句\n",
+  "limits": "temporary config/database/media; HTTP transports mocked; no real LLM/GPU/runtime installed or invoked"
+}
