@@ -127,6 +127,19 @@ async def _run_exe(cmd: list[str], timeout: float = 14400) -> tuple[bytes, bytes
     return stdout, stderr
 
 
+async def _wait_for_vram(need_mb: int, max_wait: int = 600) -> None:
+    """在**持有阶段锁之后**等待显存，避免预检结果过期（F05）。"""
+    waited = 0
+    while waited < max_wait:
+        free = await _free_vram_mb()
+        if free is None or free >= need_mb:
+            return
+        print(f"[local-asr] 空闲显存不足（{free}MB < 需约 {need_mb}MB），"
+              f"等待释放… 已等 {waited}s", flush=True)
+        await asyncio.sleep(15)
+        waited += 15
+
+
 async def _free_vram_mb() -> int | None:
     """查询 GPU 空闲显存（MB）；nvidia-smi 不可用时返回 None（跳过预检）。"""
     try:
@@ -233,20 +246,13 @@ async def _batch_transcribe(chunk_files: list[Path], make_cmd,
     """批量转写：按变体依次尝试，每次 --skip 只补跑缺失输出的块。"""
     results: dict = {}
     for attempt, variant in enumerate(variants, 1):
-        if need_mb is not None:
-            waited = 0
-            while waited < 600:
-                free = await _free_vram_mb()
-                if free is None or free >= need_mb:
-                    break
-                print(f"[local-asr] 空闲显存不足（{free}MB < 需约 {need_mb}MB），"
-                      f"等待释放… 已等 {waited}s", flush=True)
-                await asyncio.sleep(15)
-                waited += 15
         cmd = make_cmd(variant) + ["--skip"]
         try:
             # 全局 GPU 阶段锁：跨任务的 ASR 串行（S2）
             async with stage_scope("asr", task_id, enabled=gpu_serial):
+                # F05：显存预检必须在拿到阶段锁之后；等待期间显存可能已被占用
+                if need_mb is not None:
+                    await _wait_for_vram(need_mb)
                 await _run_exe(cmd)
         except RuntimeError as exc:
             print(f"[local-asr] 批量转写第 {attempt} 次失败:\n{exc}")
@@ -270,7 +276,8 @@ def _to_seg_objects(parsed: list[dict]) -> list[SimpleNamespace]:
         if p["words"]:
             words = [
                 SimpleNamespace(
-                    word=str(w.get("word") or "").strip(),
+                    # 保留原始前后空格：英文词以空格开头，strip 掉会把单词粘成一串
+                    word=str(w.get("word") or ""),
                     start=float(w.get("start") or 0),
                     end=float(w.get("end") or 0),
                 )
@@ -307,11 +314,20 @@ def _split_by_words(words, max_chars: int) -> list[dict]:
 
 
 def _pack_words(words) -> dict:
-    text = "".join((w.word or "").strip() for w in words)
+    """按词级时间戳拼回文本：保留词间空格（英文/中英混排必需）。"""
+    parts: list[str] = []
+    for w in words:
+        raw = w.word or ""
+        piece = raw.strip()
+        if not piece:
+            continue
+        if parts and raw[:1].isspace():
+            parts.append(" ")
+        parts.append(piece)
     return {
         "start": round(float(words[0].start), 2),
         "end": round(float(words[-1].end), 2),
-        "text": text,
+        "text": "".join(parts),
     }
 
 

@@ -33,9 +33,17 @@ class BatchCreate(BaseModel):
 
 
 def _auto_danmaku(video_path: Path) -> str | None:
-    """自动查找视频同目录的同名弹幕 XML（如 live.flv → live.xml）。"""
+    """自动查找视频同目录的同名弹幕 XML（如 live.flv → live.xml）。
+
+    R11：不能只判 exists——同名目录或非 .xml 文件不能被当成弹幕收下。
+    """
     sibling = video_path.with_suffix(".xml")
-    return str(sibling) if sibling.exists() else None
+    try:
+        if sibling.is_file() and sibling.suffix.lower() == ".xml":
+            return str(sibling)
+    except OSError:
+        return None
+    return None
 
 
 def _check_offset(offset: float) -> float:
@@ -147,6 +155,23 @@ async def create_task(payload: TaskCreate):
         task["_auto_danmaku"] = True  # 仅供前端提示，不落库
     start_task(task["id"])
     return task
+
+
+@router.post("/{task_id}/recover")
+async def recover_task(task_id: str):
+    """恢复失败/部分的阶段：只重算失效块（ASR 身份一致则复用，LLM 走块账本）。"""
+    from ..models import transition_task
+    task = models.get_task(task_id)
+    if not task:
+        raise HTTPException(404, "任务不存在")
+    if task.get("status") in ("running", "pending"):
+        raise HTTPException(400, "任务正在运行，无需恢复")
+    if not transition_task(task_id, ["failed", "partial", "done"], "pending",
+                           message="恢复排队中…", stage="recover"):
+        raise HTTPException(409, "任务状态已变化，请刷新后重试")
+    if not start_task(task_id):
+        raise HTTPException(409, "已有任务在执行中")
+    return {"ok": True, "task_id": task_id}
 
 
 @router.get("")

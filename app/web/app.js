@@ -110,6 +110,9 @@ function renderTasks(tasks) {
         <div class="row">
           <button data-id="${t.id}" class="btn-delete ghost">删除</button>
           <button data-id="${t.id}" class="btn-reaxle-task ghost" title="重新调整切片区间与详细解释（复用转写，不重复计费）">重新打轴</button>
+          ${(t.status === "failed" || t.status === "partial")
+            ? `<button data-id="${t.id}" class="btn-recover ghost" title="只重算失效/失败的部分（复用已完成的转写与成功块）">恢复</button>`
+            : ""}
         </div>
       </div>`;
       }).join("")
@@ -135,6 +138,21 @@ function renderTasks(tasks) {
   });
   document.querySelectorAll(".btn-reaxle-task").forEach((btn) => {
     btn.addEventListener("click", () => openReaxle(btn.dataset.id));
+  });
+  document.querySelectorAll(".btn-recover").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const id = btn.dataset.id;
+      btn.disabled = true;
+      try {
+        await api(`/api/tasks/${id}/recover`, { method: "POST" });
+        await loadTasks();
+        if (currentTaskId === id) startPolling(id);
+      } catch (err) {
+        alert("恢复失败：" + err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    });
   });
   document.querySelectorAll(".btn-delete").forEach((btn) => {
     btn.addEventListener("click", async () => {
@@ -183,29 +201,56 @@ function renderReport(task) {
 function renderCoverage(coverage) {
   const box = $("coverage-box");
   if (!box) return;
-  const stages = (coverage && coverage.stages) || {};
+  if (!coverage) {
+    box.classList.add("hidden");
+    box.innerHTML = "";
+    return;
+  }
+  const status = String(coverage.status || "");
+  if (status === "unknown") {
+    box.classList.remove("ok");
+    box.classList.remove("hidden");
+    const notes = (coverage.notes || []).slice(0, 4)
+      .map((n) => `<li>${escapeHtml(String(n))}</li>`).join("");
+    box.innerHTML = `⚠️ <b>覆盖率未知</b>：旧任务或旧缓存没有覆盖率记录，无法确认是否完整。
+      ${(coverage.summary ? "（" + escapeHtml(coverage.summary) + "）" : "")}
+      ${notes ? "`<ul class=\"coverage-fail-list\">${notes}</ul>`" : ""}`;
+    return;
+  }
+  const stages = coverage.stages || {};
   const names = ["asr", "llm"].filter((n) => stages[n] && stages[n].total);
   if (!names.length) {
     box.classList.add("hidden");
     box.innerHTML = "";
     return;
   }
-  const partial = !!(coverage && coverage.partial);
+  const partial = !!coverage.partial;
   const parts = names.map((n) => {
-    const s = stages[n] || {};
-    const pct = Math.round((Number(s.ratio) || 0) * 100);
-    const failed = (s.failed || []).length;
+    const st = stages[n] || {};
+    const pct = Math.round((Number(st.ratio) || 0) * 100);
+    const bits = [];
+    const failed = (st.failed || []).length;
+    const degraded = st.degraded || 0;
+    const pending = (st.pending || []).length;
+    if (failed) bits.push(`<span class="coverage-warn">失败 ${failed}</span>`);
+    if (degraded) bits.push(`<span class="coverage-warn">降级 ${degraded}</span>`);
+    if (pending) bits.push(`<span class="coverage-warn">未处理 ${pending}</span>`);
+    const tail = bits.length ? `（${bits.join("、")}）` : "";
     const label = n === "asr" ? "转写" : "内容分析";
-    const tail = failed ? ` <span class="coverage-warn">（${failed} 块失败）</span>` : "";
-    return `${label}覆盖 ${pct}%（${s.ok}/${s.total}）${tail}`;
+    return `${label}覆盖 ${pct}%（${st.ok}/${st.total} 块）${tail}`;
   });
-  const warns = (coverage && coverage.warnings) || [];
-  const warnHtml = warns.length
-    ? `<ul class="coverage-fail-list">${warns.slice(0, 6).map((w) => `<li>${escapeHtml(String(w))}</li>`).join("")}</ul>`
+  const intervals = coverage.failed_intervals || [];
+  const gapHtml = intervals.length
+    ? `<div class="coverage-gaps">未覆盖区间：「${intervals.slice(0, 6).map((r) =>
+        escapeHtml(formatTs(r[0]) + "-" + formatTs(r[1]))).join("、")}${intervals.length > 6 ? " …" : ""}」</div>`
+    : "";
+  const notes = (coverage.notes || []).filter((n) => String(n).trim()).slice(0, 4);
+  const notesHtml = notes.length
+    ? `<ul class="coverage-fail-list">${notes.map((n) => `<li>${escapeHtml(String(n))}</li>`).join("")}</ul>`
     : "";
   box.classList.toggle("ok", !partial);
   box.classList.remove("hidden");
-  box.innerHTML = `${partial ? "⚠️ <b>部分完成</b>：" : "✅ 全量覆盖："}${parts.join("；")}${warnHtml}`;
+  box.innerHTML = `${partial ? "⚠️ <b>部分完成</b>：" : "✅ 全量覆盖："}${parts.join("；")}${gapHtml}${notesHtml}`;
 }
 
 function scoreClass(score) {
@@ -253,6 +298,12 @@ function renderAxles(axles, taskId) {
           `<a class="time-link" target="_blank" href="/static/preview.html?task=${tid}&t=${p.t}">${formatTs(p.t)}（${p.count}条）</a>`
         ).join("  ")}</div>`
       : "";
+    const quotes = a.quotes || [];
+    const quotesHtml = quotes.length
+      ? `<div class="axle-quotes"><b>原话证据：</b>${quotes.map((q) =>
+          `<span class="quote">[${q.sentence_id}]「${escapeHtml(q.text)}」${q.use ? "（" + escapeHtml(q.use) + "）" : ""}</span>`
+        ).join("")}${a.evidence_ok === false ? " <span class=\"coverage-warn\">（证据未通过核实）</span>" : ""}</div>`
+      : "";
     const copyText = `[${formatTs(start)} - ${formatTs(end)}] ${title}`;
     return `
       <div class="axle-item ${cls}">
@@ -261,6 +312,7 @@ function renderAxles(axles, taskId) {
           <span class="badge ${cls}">${a.score ?? 0} 分 · ${duration}s${reviewed}</span>
         </div>
         <div class="meta"><b>理由：</b>${escapeHtml(a.reason || "（无）")}</div>
+        ${quotesHtml}
         ${peaksHtml}
         <div class="actions">
           <button class="btn-edit" data-id="${a.id}">复核打轴</button>
@@ -1246,9 +1298,12 @@ async function testConnection(kind) {
   statusBox.textContent = "";
   statusBox.className = "cfg-ping-status";
   try {
+    const modelEl = isGlobal ? $("cfg-llm-model") : $(`cfg-${kind}-model`);
+    const modelName = modelEl ? modelEl.value.trim() : "";
     const result = await api("/api/config/test-connection", {
       method: "POST",
-      body: JSON.stringify({ kind, base_url: baseUrl, api_key: key, deep: isGlobal }),
+      body: JSON.stringify({ kind, base_url: baseUrl, api_key: key,
+                             model: modelName, deep: true }),
     });
     if (result.ok) {
       if (isGlobal) {
@@ -1266,7 +1321,16 @@ async function testConnection(kind) {
         statusBox.classList.add("ok");
         fillModelLists(result.models || []);
       } else {
-        statusBox.textContent = `✅ 已连通（${result.url}）——发现 ${result.count} 个模型，点击 ▾ 下拉选择`;
+        {
+          const deep = result.deep || null;
+          const deepText = deep
+            ? (deep.ok
+                ? "；生成探测通过（模型 " + (deep.model || "?") + "）"
+                : "；⚠️ 生成探测失败：" + (deep.detail || "未知原因"))
+            : "";
+          statusBox.textContent = "✅ 已连通（" + result.url + "）——发现 " + result.count +
+            " 个模型" + deepText + "，点击 ▾ 下拉选择";
+        }
         statusBox.classList.add("ok");
         // 单端点 ping：把模型按功能分类，仅填充对应分类
         if (!window.modelCatalog) window.modelCatalog = { llm: [], vision: [], asr: [] };

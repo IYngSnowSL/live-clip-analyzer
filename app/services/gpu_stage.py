@@ -24,6 +24,10 @@ class StageReentry(RuntimeError):
     """在已持有 GPU 阶段时又申请同一把锁（会导致死锁，直接拒绝）。"""
 
 
+class StageBlocked(RuntimeError):
+    """上一个阶段没能确认释放资源，禁止进入下一个冲突阶段（F05）。"""
+
+
 class GpuStageCoordinator:
     def __init__(self, enabled: bool = True):
         self.enabled = bool(enabled)
@@ -34,16 +38,28 @@ class GpuStageCoordinator:
         self._waiters: int = 0
         self._last_stage: str | None = None
         self._last_duration: float = 0.0
+        self._release_failure: str = ""
+        self._runtime_state: dict = {}
 
     @asynccontextmanager
     async def hold(self, stage: str, task_id: str = "",
-                   enabled: bool | None = None) -> AsyncIterator[dict]:
-        """持有显卡阶段。enabled=False 时退化为普通上下文（仅记录）。"""
+                   enabled: bool | None = None, runtime=None,
+                   profile: dict | None = None,
+                   force: bool = False) -> AsyncIterator[dict]:
+        """持有显卡阶段。
+
+        enabled=False 时退化为普通上下文（仅记录）。
+        runtime 给出时，由它负责 prepare/release；release 未能确认则阻塞下一阶段。
+        """
         active = self.enabled if enabled is None else bool(enabled)
         if _ACTIVE.get() is not None:
             raise StageReentry(
                 f"已在 GPU 阶段 {_ACTIVE.get()!r} 中，不能再申请 {stage!r}"
                 "（拿锁等锁会死锁）")
+        if self._release_failure and not force and stage not in ("export",):
+            raise StageBlocked(
+                "上一个阶段未能确认释放模型/显存：" + self._release_failure +
+                "；请先处理运行时状态（或显式 force 覆盖）")
         if not active:
             token = _ACTIVE.set(stage)
             try:
@@ -66,12 +82,31 @@ class GpuStageCoordinator:
         self._current = stage
         self._task_id = task_id or ""
         self._acquired_at = time.monotonic()
+        prepared = False
         try:
-            yield {**self.snapshot(), "wait_seconds": round(wait_seconds, 2)}
+            if runtime is not None and getattr(runtime, "manages_residency", False):
+                prep = await runtime.prepare(profile or {})
+                self._runtime_state = dict(prep or {})
+                if not prep.get("ok"):
+                    raise StageBlocked("运行时准备失败：" + str(prep.get("detail") or ""))
+                prepared = True
+            yield {**self.snapshot(), "wait_seconds": round(wait_seconds, 2),
+                   "prepared": prepared}
         finally:
             duration = time.monotonic() - self._acquired_at
             self._last_stage = stage
             self._last_duration = round(duration, 2)
+            if runtime is not None and getattr(runtime, "manages_residency", False):
+                try:
+                    released = await runtime.release("stage:" + stage)
+                except Exception as exc:  # noqa: BLE001
+                    released = {"released": False,
+                                "detail": f"{type(exc).__name__}: {exc}"}
+                self._runtime_state = dict(released or {})
+                if not released.get("released"):
+                    self._release_failure = str(released.get("detail") or "未确认释放")
+                else:
+                    self._release_failure = ""
             self._current = None
             self._task_id = None
             self._acquired_at = 0.0
@@ -82,6 +117,8 @@ class GpuStageCoordinator:
         held = time.monotonic() - self._acquired_at if self._acquired_at else 0.0
         return {
             "enabled": self.enabled,
+            "release_failure": self._release_failure,
+            "runtime_state": self._runtime_state,
             "current_stage": self._current,
             "current_task": self._task_id,
             "held_seconds": round(held, 1),
@@ -99,6 +136,7 @@ class GpuStageCoordinator:
 GPU = GpuStageCoordinator()
 
 
-def stage_scope(stage: str, task_id: str = "", enabled: bool | None = None):
-    """便捷入口：async with stage_scope("asr", task_id): ..."""
-    return GPU.hold(stage, task_id, enabled)
+def stage_scope(stage: str, task_id: str = "", enabled: bool | None = None,
+                runtime=None, profile: dict | None = None, force: bool = False):
+    """便捷入口：async with stage_scope("asr", task_id, runtime=rt): ..."""
+    return GPU.hold(stage, task_id, enabled, runtime=runtime, profile=profile, force=force)

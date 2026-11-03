@@ -189,6 +189,9 @@ async def list_exports(task_id: str):
     files: list[dict] = []
     seen: set[str] = set()
     for p in sorted(base.glob("*.mp4")):
+        # F09：临时/未完成产物一律不出现在成功列表里
+        if not p.is_file() or p.name.endswith(".part.mp4"):
+            continue
         info = meta.get(p.name) or {}
         start = info.get("start")
         end = info.get("end")

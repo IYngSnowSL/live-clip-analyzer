@@ -17,6 +17,7 @@ import math
 from typing import Any
 
 INFERENCE_MODES = {"strict_local", "allow_remote"}
+RUNTIME_MODES = {"none", "external", "ollama", "managed"}
 ASR_ENGINES = {"local", "api"}
 AUTH_MODES = {"inherit", "none", "bearer"}
 # 端点级 auth_mode 允许留空表示“继承全局 ai.auth_mode”
@@ -110,6 +111,10 @@ _INT_FIELDS = (
     "axle.max_axles",
     "export.concurrency",
     "inference.text_concurrency",
+    "ai.num_ctx",
+    "axle.prompt_token_budget",
+    "axle.output_reserve_tokens",
+    "axle.prompt_safety_margin",
 )
 
 
@@ -178,6 +183,12 @@ def validate_config(cfg: dict) -> dict:
     text_conc = _as_int(_get(cfg, "inference.text_concurrency"))
     require(text_conc is not None and 1 <= text_conc <= 8,
             "inference.text_concurrency", "必须是 1~8 的整数（8GB 单卡建议 1）")
+    runtime = str(_get(cfg, "inference.runtime") or "external").strip().lower()
+    require(runtime in RUNTIME_MODES, "inference.runtime",
+            "必须是 none / external / ollama / managed 之一")
+    runtime_cmd = _get(cfg, "inference.runtime_command")
+    require(runtime_cmd is None or isinstance(runtime_cmd, (list, tuple)),
+            "inference.runtime_command", "必须是字符串数组")
     require(_as_bool(_get(cfg, "inference.gpu_serial")) is not None,
             "inference.gpu_serial", "必须是布尔值")
 
@@ -226,6 +237,25 @@ def validate_config(cfg: dict) -> dict:
     max_axles = _as_int(_get(cfg, "axle.max_axles"))
     require(max_axles is not None and max_axles >= 1, "axle.max_axles", "必须是 ≥1 的整数")
 
+    # ---- token 预算：输入 + 输出预留 + 余量 必须装得进上下文（F06）----
+    budget = _as_int(_get(cfg, "axle.prompt_token_budget"))
+    require(budget is not None and budget >= 512, "axle.prompt_token_budget",
+            "必须是 ≥512 的整数")
+    reserve = _as_int(_get(cfg, "axle.output_reserve_tokens"))
+    require(reserve is not None and reserve >= 128, "axle.output_reserve_tokens",
+            "必须是 ≥128 的整数")
+    margin = _as_int(_get(cfg, "axle.prompt_safety_margin"))
+    require(margin is not None and margin >= 0, "axle.prompt_safety_margin",
+            "必须是 ≥0 的整数")
+    num_ctx = _as_int(_get(cfg, "ai.num_ctx"))
+    require(num_ctx is not None and num_ctx >= 1024, "ai.num_ctx",
+            "必须是 ≥1024 的整数（本地模型上下文窗口）")
+    if all(v is not None for v in (budget, reserve, margin, num_ctx)):
+        need = budget + reserve + margin
+        require(need <= num_ctx, "axle.prompt_token_budget",
+                f"输入预算 {budget} + 输出预留 {reserve} + 余量 {margin} = {need} "
+                f"超过 ai.num_ctx={num_ctx}；请降低预算或提高上下文")
+
     # ---- export ----
     exp_conc = _as_int(_get(cfg, "export.concurrency"))
     require(exp_conc is not None and exp_conc >= 1, "export.concurrency", "必须是 ≥1 的整数")
@@ -239,6 +269,37 @@ def validate_config(cfg: dict) -> dict:
         if val is not None:
             _put(cfg, field, val)
     return cfg
+
+
+def validate_axle_settings(settings: dict) -> dict:
+    """校验合并后的完整打轴参数（F08：不能只验补丁，要先合并当前配置）。"""
+    t_min = _finite(settings.get("target_min_seconds"))
+    t_max = _finite(settings.get("target_max_seconds"))
+    h_max = _finite(settings.get("hard_max_seconds"))
+    min_axle = _finite(settings.get("min_axle_seconds"))
+    window = _as_int(settings.get("window_seconds"))
+    overlap = _as_int(settings.get("overlap_seconds"))
+    errors: list[tuple[str, str]] = []
+    if t_min is None or t_min <= 0:
+        errors.append(("target_min_seconds", "必须是 >0 的有限数值"))
+    if t_max is None or t_max <= 0:
+        errors.append(("target_max_seconds", "必须是 >0 的有限数值"))
+    if h_max is None or h_max <= 0:
+        errors.append(("hard_max_seconds", "必须是 >0 的有限数值"))
+    if t_min is not None and t_max is not None and t_min > t_max:
+        errors.append(("target_min_seconds", "不能大于 target_max_seconds"))
+    if t_max is not None and h_max is not None and t_max > h_max:
+        errors.append(("target_max_seconds",
+                       "不能大于 hard_max_seconds（硬上限不能被子类参数抬高）"))
+    if min_axle is not None and t_max is not None and min_axle > t_max:
+        errors.append(("min_axle_seconds", "不能大于 target_max_seconds"))
+    if window is None or window < 60:
+        errors.append(("window_seconds", "必须是 ≥60 的整数"))
+    if overlap is None or overlap < 0 or (window is not None and overlap >= window):
+        errors.append(("overlap_seconds", "必须是 ≥0 且小于 window_seconds"))
+    if errors:
+        raise ConfigError(errors)
+    return dict(settings)
 
 
 def validate_reaxle_overrides(overrides: dict[str, Any]) -> dict[str, Any]:

@@ -19,7 +19,7 @@ from .api.tasks import router as tasks_router
 from .config import PROJECT_ROOT, check_bind_guard, load_config
 from .database import init_db
 from .models import mark_interrupted_tasks
-from .services.policy import InferencePolicy
+from .services.policy import InferencePolicy, PolicyViolation
 from .services.validation import ConfigError
 
 
@@ -29,9 +29,14 @@ def _startup_report(cfg) -> None:
         print("[WARN] 未在 PATH 中找到 ffmpeg，视频处理与切片导出将无法使用")
     if not shutil.which("ffprobe"):
         print("[WARN] 未在 PATH 中找到 ffprobe，视频信息读取与音频切分将无法使用")
-    policy = InferencePolicy(cfg)
-    print(f"[INFO] 推理边界: {policy.mode}（strict_local 只允许本机回环地址）")
-    for item in policy.describe().get("targets", []):
+    try:
+        policy = InferencePolicy(cfg)
+        desc = policy.describe()
+        print(f"[INFO] 推理边界: {policy.mode}（strict_local 只允许本机回环地址）")
+    except PolicyViolation as exc:
+        print(f"[ERROR] 推理边界配置非法，所有推理请求都会被拒绝：{exc}")
+        return
+    for item in desc.get("targets", []):
         if item.get("allowed"):
             print(f"[INFO]   {item['kind']}: {item['base_url']} "
                   f"auth={'是' if item.get('send_auth') else '否'}")

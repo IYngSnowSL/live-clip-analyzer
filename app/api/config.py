@@ -160,9 +160,17 @@ async def get_config() -> dict:
     result["has_api_key"] = bool(raw_key) and raw_key != _PLACEHOLDER_KEY
     if raw_key == _PLACEHOLDER_KEY:
         result["api_key"] = ""
-    policy = InferencePolicy(cfg)
+    try:
+        policy_desc = InferencePolicy(cfg).describe()
+    except PolicyViolation as exc:
+        # F04：未知模式不再被当作"允许远端"，直接展示为配置错误
+        policy_desc = {
+            "mode": str(_get_dotted(cfg, "inference.mode", "")),
+            "error": str(exc),
+            "targets": [],
+        }
     result["inference_mode"] = str(_get_dotted(cfg, "inference.mode", "strict_local"))
-    result["policy"] = policy.describe()
+    result["policy"] = policy_desc
     result["config_errors"] = _current_config_errors()
     result["gpu"] = {
         "text_concurrency": _get_dotted(cfg, "inference.text_concurrency", 1),
@@ -247,14 +255,14 @@ async def update_config(payload: ConfigUpdate) -> dict:
     return await get_config()
 
 
-# ---------------- 连通性测试（ping 后模型列表选择） ----------------
-
+# ---------------- 连通性测试（统一走 AIClient，F04 / F07） ----------------
 
 class TestConnectionPayload(BaseModel):
-    kind: str = "llm"          # llm / vision / asr / global（global=测试全局默认接口）
+    kind: str = "llm"          # llm / vision / asr / global
     base_url: str = ""
-    api_key: str = ""          # 可为空或掩码：掩码且地址未变时后端取本地对应配置
-    deep: bool = False         # true=额外做一次真实生成 + JSON 解析
+    api_key: str = ""          # 空或掩码：地址未变时后端取本地对应配置
+    model: str = ""            # 空 = 用当前配置里的模型名（绝不退化为列表第一项）
+    deep: bool = False         # true = 真实生成探测（llm）
 
 
 def _norm_url(url: str) -> str:
@@ -276,112 +284,111 @@ def _stored_endpoint(kind: str) -> tuple[str, str]:
 
 
 def _scoped_key(kind: str, base: str) -> str:
-    """只有在地址与本地保存的一致时才复用已存密钥（R22 的凭据-来源绑定）。"""
+    """只有地址与本地保存的一致时才复用已存密钥（R22）。"""
     stored_base, key = _stored_endpoint(kind)
     if _norm_url(base) and _norm_url(base) == _norm_url(stored_base):
         return key
     return ""
 
 
-def _candidate_urls(base: str) -> list[str]:
-    urls = [base + "/models"]
+def _candidate_bases(base: str) -> list[str]:
+    bases = [base]
     if not base.endswith("/v1"):
-        urls.append(base + "/v1/models")
-    return urls
+        bases.append(base + "/v1")
+    return bases
 
 
-async def _deep_probe(client: httpx.AsyncClient, url_base: str, model: str) -> dict:
-    """真实生成 + JSON 解析：验证的不只是 /models 能否连通。"""
-    probe_text = (
-        "【测试素材】01:00:00 主播说今天我们来聊聊显卡；"
-        "01:00:03 观众刷屏说想要 8GB 也能跑；"
-        "01:00:07 主播笑着说那就从最小的开始试。"
-    )
+def _with_endpoint(cfg, kind: str, base: str, key: str, model: str) -> dict:
+    """在内存里生成"只改这一个端点"的配置副本，供 AIClient 统一解析目标与认证。"""
+    import copy as _copy
+
+    cand = _copy.deepcopy(dict(cfg))
+    ai = cand.setdefault("ai", {})
+    if kind == "global":
+        ai["base_url"] = base
+        # 地址变了就不复用旧密钥：这里必须显式赋值（含空串），不能只"有值时覆盖"
+        ai["api_key"] = key
+        if model:
+            ai["llm_model"] = model
+        return cand
+    eps = ai.setdefault("endpoints", {})
+    ep = eps.get(kind) if isinstance(eps.get(kind), dict) else {}
+    ep = dict(ep or {})
+    ep["base_url"] = base
+    ep["api_key"] = key
+    eps[kind] = ep
+    if model:
+        ai["%s_model" % kind] = model
+    return cand
+
+
+def _shape_result(base: str, kind: str, probe: dict) -> dict:
+    models = probe.get("models_sample") or []
     payload = {
-        "model": model,
-        "messages": [
-            {"role": "system", "content": "你是字幕分析助手，只输出 JSON。"},
-            {"role": "user", "content": (
-                "下面是带时间戳的字幕，请找出 1 个值得切片的内容点，只输出 JSON："
-                '{"points":[{"start":"HH:MM:SS","end":"HH:MM:SS","title":"15 字内","score":8}]}'
-                "\n\n" + probe_text)},
-        ],
-        "temperature": 0.2,
-        "max_tokens": 256,
-        "response_format": {"type": "json_object"},
+        "ok": bool(probe.get("ok")),
+        "url": base,
+        "count": int(probe.get("models_count") or 0),
+        "models": models,
+        "auth_sent": bool(probe.get("send_auth")),
+        "kind": kind,
+        "config_revision": probe.get("config_revision") or "",
+        "probe": probe,
+        "deep": {
+            "ok": bool(probe.get("ok")),
+            "model": probe.get("model") or "",
+            "verified_capabilities": probe.get("verified_capabilities") or [],
+            "capability": probe.get("capability") or "",
+            "detail": probe.get("error") or probe.get("models_error") or probe.get("note") or "",
+            "latency_seconds": probe.get("latency_seconds"),
+            "json_ok": probe.get("json_ok"),
+        },
     }
-    try:
-        resp = await client.post(url_base + "/chat/completions", json=payload)
-    except httpx.HTTPError as exc:
-        return {"ok": False, "detail": "生成请求失败: " + type(exc).__name__ + ": " + str(exc)}
-    if resp.status_code in (400, 404, 422):
-        payload.pop("response_format", None)
-        try:
-            resp = await client.post(url_base + "/chat/completions", json=payload)
-        except httpx.HTTPError as exc:
-            return {"ok": False, "detail": "生成请求失败: " + str(exc)}
-    if resp.status_code >= 300:
-        return {"ok": False, "detail": "生成请求返回 HTTP " + str(resp.status_code) + ": "
-                                       + resp.text[:200]}
-    try:
-        data = resp.json()
-        content = ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
-    except (ValueError, AttributeError):
-        return {"ok": False, "detail": "生成响应不是 OpenAI 兼容结构"}
-    try:
-        parsed = extract_json(content)
-    except AIError:
-        return {"ok": False, "detail": "生成内容不是可解析 JSON: " + content[:160]}
-    points = parsed.get("points") if isinstance(parsed, dict) else None
-    if not isinstance(points, list) or not points:
-        return {"ok": False, "detail": "生成内容缺少 points 数组: " + content[:160]}
-    return {"ok": True, "sample": str(content)[:200]}
+    if not payload["ok"]:
+        payload["detail"] = (probe.get("error") or probe.get("models_error")
+                            or "无法连接，请检查地址、模型名与服务状态")
+    return payload
 
 
 @router.post("/test-connection")
 async def test_connection(payload: TestConnectionPayload) -> dict:
-    """测试接口连通性：GET {base}/models（自动兼容 /v1 前缀），可选真实生成探测。"""
+    """连通 + 能力探测：目标、认证、模型全部与 AIClient 共用同一套解析。"""
     base = (payload.base_url or "").strip().rstrip("/")
     if not base.startswith(("http://", "https://")):
         raise HTTPException(400, "接口地址需以 http:// 或 https:// 开头")
 
     cfg = config_module.load_config(validate=False)
-    policy = InferencePolicy(cfg)
     try:
-        policy.check_url(base, payload.kind)
+        InferencePolicy(cfg).check_url(base, payload.kind)
     except PolicyViolation as exc:
-        # 策略拒绝不是“连不上”，明确告诉用户当前边界拦住了
-        return {"ok": False, "blocked": True, "detail": str(exc)}
+        detail = str(exc)
+        if "未知的 inference.mode" in detail:
+            raise HTTPException(400, detail) from exc
+        return {"ok": False, "blocked": True, "detail": detail}
 
+    kind = "llm" if payload.kind == "global" else payload.kind
     key = (payload.api_key or "").strip()
     if not key or "*" in key:
         key = _scoped_key(payload.kind, base)
-    headers = {"Authorization": "Bearer " + key} if key else {}
 
-    last_err = "无法连接"
-    async with httpx.AsyncClient(timeout=15, headers=headers, **policy.http_kwargs()) as client:
-        for url in _candidate_urls(base):
-            try:
-                resp = await client.get(url)
-            except Exception as exc:  # noqa: BLE001
-                last_err = url + " -> " + type(exc).__name__ + ": " + str(exc)
-                continue
-            if resp.status_code == 200:
-                try:
-                    data = resp.json()
-                    models = sorted({str(m.get("id", "")) for m in data.get("data", [])
-                                     if m.get("id")})
-                except ValueError:
-                    models = []
-                result = {"ok": True, "url": url, "count": len(models),
-                          "models": models[:200], "auth_sent": bool(key)}
-                if payload.deep:
-                    model = models[0] if models else ""
-                    if not model:
-                        result["deep"] = {"ok": False, "detail": "模型列表为空，无法做生成探测"}
-                    else:
-                        root = url[:-len("/models")] if url.endswith("/models") else base
-                        result["deep"] = {"model": model, **await _deep_probe(client, root, model)}
-                return result
-            last_err = url + " -> HTTP " + str(resp.status_code)
-    return {"ok": False, "detail": last_err}
+    from ..services.ai_client import AIClient
+    from ..services.gpu_stage import stage_scope
+
+    last: dict = {}
+    for candidate in _candidate_bases(base):
+        cand_cfg = _with_endpoint(cfg, payload.kind, candidate, key, payload.model)
+        client = AIClient(cand_cfg)
+        try:
+            async with stage_scope("probe", "",
+                                   enabled=bool(getattr(cfg.inference, "gpu_serial", True))):
+                probe = await client.probe(kind, model=payload.model or None)
+        finally:
+            await client.close()
+        last = probe
+        shaped = _shape_result(candidate, kind, probe)
+        if probe.get("models_count") or probe.get("ok"):
+            return shaped
+        # 只在"地址多半少了 /v1"时换一个候选地址再试
+        err = str(probe.get("models_error") or "")
+        if "404" not in err and "400" not in err:
+            break
+    return _shape_result(base, kind, last)

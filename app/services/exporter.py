@@ -29,9 +29,19 @@ def build_clip_filename(index: int, start: float, end: float, job_id: str = "") 
     return f"clip_{index:03d}_{float(start):.2f}s_{float(end):.2f}s{suffix}.mp4"
 
 
+STAGING_DIR = ".staging"
+
+
+def staging_dir(out_dir: Path) -> Path:
+    """未完成产物放在独立目录，成品扫描永远不会看到它（F09）。"""
+    path = Path(out_dir) / STAGING_DIR
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def _temp_path(out_path: Path) -> Path:
-    """临时文件保留 .mp4 后缀，FFmpeg 才能按扩展名选对封装器。"""
-    return out_path.with_name(out_path.stem + ".part" + out_path.suffix)
+    """临时文件保留 .mp4 后缀（FFmpeg 按扩展名选封装器），但放在 .staging 下。"""
+    return staging_dir(out_path.parent) / (out_path.stem + "." + uuid.uuid4().hex[:6] + ".part.mp4")
 
 
 async def export_clip(video_path: str | Path, start: float, end: float,
@@ -77,6 +87,7 @@ async def export_clip(video_path: str | Path, start: float, end: float,
                 await run_async(_encode_cmd(), timeout=7200)
         if not tmp_path.exists() or tmp_path.stat().st_size <= 0:
             raise RuntimeError("FFmpeg 未产出有效文件")
+        # 原子发布：只有完整文件才会出现在成品目录
         os.replace(tmp_path, out_path)
         return {"path": str(out_path), "mode": mode, "fallback": fallback}
     finally:

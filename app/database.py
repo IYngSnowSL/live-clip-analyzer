@@ -71,6 +71,9 @@ TASK_COLUMNS = {
 
 AXLE_COLUMNS = {
     "danmaku_peaks": "TEXT",
+    # F03：结构化原话证据（[{sentence_id,text,use,start,end}]）
+    "quotes": "TEXT",
+    "evidence_ok": "INTEGER DEFAULT 1",
 }
 
 

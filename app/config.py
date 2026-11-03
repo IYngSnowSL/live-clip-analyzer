@@ -99,6 +99,11 @@ DEFAULTS: dict[str, Any] = {
         "mode": "strict_local",
         "text_concurrency": 1,
         "gpu_serial": True,
+        # 文本模型驻留由谁管理：none=不管理 / external=外部服务(只读检查) /
+        # ollama=用 /api/ps + keep_alive 卸载 / managed=本程序拉起的子进程
+        "runtime": "external",
+        "model_profile": "",
+        "runtime_command": [],
     },
     "ai": {
         "base_url": "http://127.0.0.1:11434/v1",
@@ -109,6 +114,7 @@ DEFAULTS: dict[str, Any] = {
         "asr_model": "",
         "timeout": 300,
         "concurrency": 2,
+        "num_ctx": 8192,   # 本地模型上下文窗口（预算核算的上限来源）
         "endpoints": {
             "llm": {"base_url": "", "api_key": "", "auth_mode": ""},
             "vision": {"base_url": "", "api_key": "", "auth_mode": ""},
@@ -136,9 +142,11 @@ DEFAULTS: dict[str, Any] = {
         "window_seconds": 600,
         "overlap_seconds": 60,
         "target_min_seconds": 30,
-        "target_max_seconds": 900,
+        "target_max_seconds": 3600,
         "hard_max_seconds": 3600,
         "prompt_token_budget": 6000,
+        "output_reserve_tokens": 1200,
+        "prompt_safety_margin": 200,
         "min_axle_seconds": 20,
         "merge_gap_seconds": 30,
         "max_axles": 100,
@@ -264,6 +272,8 @@ def config_snapshot(cfg: dict) -> dict:
         "inference.mode", "inference.text_concurrency", "inference.gpu_serial",
         "ai.base_url", "ai.llm_model", "ai.asr_model", "ai.vision_model",
         "ai.endpoints.llm.base_url", "ai.endpoints.asr.base_url",
+        "inference.runtime", "inference.model_profile",
+        "ai.num_ctx",
         "asr.engine", "asr.chunk_seconds", "asr.local_model_path", "asr.local_device",
         "asr.local_compute_type", "asr.local_batched", "asr.local_beam_size",
         "asr.local_hotwords", "asr.subtitle_max_chars", "asr.simplified_chinese",

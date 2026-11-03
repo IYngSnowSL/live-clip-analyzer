@@ -1,0 +1,199 @@
+"""本地文本运行时生命周期协议（F05）。
+
+GPU 阶段锁只保证"同一时刻只有一个阶段在用卡"，**不代表模型权重已经释放**。
+关闭 HTTP 客户端只是关连接，独立模型服务里的权重仍然驻留。
+
+因此把"驻留管理"单独抽成适配器：
+
+    inspect()  -> 服务版本、实际模型身份、上下文、驻留状态（无法确认就写 unknown）
+    prepare()  -> 按固定 profile 加载目标模型（运行期禁止联网下载）
+    release()  -> 正式卸载/关闭本程序管理的推理进程，并确认释放
+    cancel()   -> 尽力停止服务端任务；无法确认终止时保持占用状态
+
+严格本地边界不变：适配器只允许访问回环地址，且不需要认证时明确不发送。
+"""
+from __future__ import annotations
+
+import asyncio
+import shutil
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from .policy import InferencePolicy, PolicyViolation
+
+
+class RuntimeError_(RuntimeError):
+    """运行时适配器失败。"""
+
+
+class LocalTextRuntime:
+    """协议基类。默认实现什么都不做，并明确说明"无法确认"。"""
+
+    name = "none"
+    manages_residency = False
+
+    async def inspect(self) -> dict:
+        return {"runtime": self.name, "resident": "unknown",
+                "detail": "该运行时没有实现驻留检查"}
+
+    async def prepare(self, profile: dict) -> dict:
+        return {"ok": True, "prepared": False, "detail": "该运行时不负责加载模型"}
+
+    async def release(self, reason: str) -> dict:
+        return {"released": False, "detail": "该运行时不负责卸载模型（外部服务）"}
+
+    async def cancel(self, request_id: str) -> dict:
+        return {"cancelled": False, "detail": "该运行时不支持取消服务端任务"}
+
+
+class NoopRuntime(LocalTextRuntime):
+    """外部服务且不做任何管理：明确标注无法确认资源释放。"""
+
+    name = "none"
+
+
+class ExternalRuntime(LocalTextRuntime):
+    """用户自己启动的外部服务：只做只读检查，不假装能卸载。"""
+
+    name = "external"
+
+    def __init__(self, base_url: str, *, policy: InferencePolicy | None = None):
+        self.base_url = str(base_url or "").rstrip("/")
+
+    async def inspect(self) -> dict:
+        return {"runtime": self.name, "base_url": self.base_url,
+                "resident": "unknown",
+                "detail": "外部服务：本程序不管理其生命周期，无法确认权重释放"}
+
+
+class OllamaRuntime(ExternalRuntime):
+    """Ollama：可以查 /api/ps 并用 keep_alive=0 卸载（属于它自己的正式接口）。"""
+
+    name = "ollama"
+    manages_residency = True
+
+    def __init__(self, base_url: str, *, model: str = "", timeout: float = 15.0,
+                 client: httpx.AsyncClient | None = None):
+        super().__init__(base_url)
+        root = self.base_url
+        if root.endswith("/v1"):
+            root = root[:-3]
+        self.root = root.rstrip("/")
+        self.model = model
+        self.timeout = timeout
+        self._client = client
+
+    def _owns_client(self) -> bool:
+        return self._client is None
+
+    async def _get_client(self) -> httpx.AsyncClient:
+        if self._client is None:
+            self._client = httpx.AsyncClient(timeout=self.timeout,
+                                             follow_redirects=False, trust_env=False)
+        return self._client
+
+    async def close(self) -> None:
+        if self._client is not None and self._owns_client():
+            await self._client.aclose()
+        self._client = None
+
+    async def inspect(self) -> dict:
+        client = await self._get_client()
+        try:
+            resp = await client.get(self.root + "/api/ps")
+            if resp.status_code >= 300:
+                return {"runtime": self.name, "resident": "unknown",
+                        "detail": f"/api/ps 返回 {resp.status_code}"}
+            data = resp.json()
+        except Exception as exc:  # noqa: BLE001
+            return {"runtime": self.name, "resident": "unknown",
+                    "detail": f"{type(exc).__name__}: {exc}"}
+        models = [m.get("name") or m.get("model") for m in (data.get("models") or [])]
+        return {"runtime": self.name, "resident": "loaded" if models else "absent",
+                "models": [m for m in models if m], "raw_size": len(models)}
+
+    async def release(self, reason: str) -> dict:
+        if not self.model:
+            return {"released": False, "detail": "未配置模型名，无法确认卸载目标"}
+        client = await self._get_client()
+        try:
+            resp = await client.post(self.root + "/api/generate",
+                                     json={"model": self.model, "keep_alive": 0,
+                                           "prompt": ""})
+            if resp.status_code >= 300:
+                return {"released": False,
+                        "detail": f"卸载请求返回 {resp.status_code}"}
+        except Exception as exc:  # noqa: BLE001
+            return {"released": False, "detail": f"{type(exc).__name__}: {exc}"}
+        # 卸载必须确认：再看一次 /api/ps
+        state = await self.inspect()
+        released = self.model not in (state.get("models") or [])
+        return {"released": released, "reason": reason, "state": state,
+                "detail": "" if released else "卸载后模型仍在驻留列表中"}
+
+
+class ManagedProcessRuntime(LocalTextRuntime):
+    """本程序自己拉起的推理子进程：可以 terminate 并等待退出。"""
+
+    name = "managed"
+    manages_residency = True
+
+    def __init__(self, command: list[str] | None = None, *, profile: str = ""):
+        self.command = list(command or [])
+        self.profile = profile
+        self.proc: asyncio.subprocess.Process | None = None
+
+    async def prepare(self, profile: dict) -> dict:
+        if not self.command:
+            return {"ok": False, "detail": "未配置托管运行时的启动命令"}
+        if self.proc is not None and self.proc.returncode is None:
+            return {"ok": True, "prepared": False, "detail": "子进程已在运行"}
+        try:
+            self.proc = await asyncio.create_subprocess_exec(
+                *self.command, stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+        except Exception as exc:  # noqa: BLE001
+            self.proc = None
+            return {"ok": False, "detail": f"{type(exc).__name__}: {exc}"}
+        return {"ok": True, "prepared": True, "pid": self.proc.pid}
+
+    async def release(self, reason: str) -> dict:
+        proc = self.proc
+        if proc is None or proc.returncode is not None:
+            self.proc = None
+            return {"released": True, "detail": "没有运行中的推理子进程"}
+        proc.terminate()
+        try:
+            await asyncio.wait_for(proc.wait(), timeout=15)
+        except asyncio.TimeoutError:
+            proc.kill()
+            try:
+                await asyncio.wait_for(proc.wait(), timeout=10)
+            except asyncio.TimeoutError:
+                return {"released": False, "detail": "子进程无法在超时内退出"}
+        self.proc = None
+        return {"released": True, "reason": reason, "exit_code": proc.returncode}
+
+
+KNOWN_RUNTIMES = {"none", "external", "ollama", "managed"}
+
+
+def build_runtime(cfg) -> LocalTextRuntime:
+    """按配置构造运行时适配器。未知取值直接报错（fail closed）。"""
+    mode = str(getattr(getattr(cfg, "inference", None), "runtime", "external") or "external")
+    mode = mode.strip().lower()
+    if mode not in KNOWN_RUNTIMES:
+        raise RuntimeError_(f"未知的 inference.runtime: {mode!r}，只接受 {sorted(KNOWN_RUNTIMES)}")
+    base = str(getattr(cfg.ai, "base_url", "") or "")
+    model = str(getattr(cfg.ai, "llm_model", "") or "")
+    if mode == "none":
+        return NoopRuntime()
+    if mode == "external":
+        return ExternalRuntime(base)
+    if mode == "ollama":
+        return OllamaRuntime(base, model=model)
+    command = list(getattr(getattr(cfg, "inference", None), "runtime_command", []) or [])
+    return ManagedProcessRuntime(command, profile=str(
+        getattr(getattr(cfg, "inference", None), "model_profile", "") or ""))

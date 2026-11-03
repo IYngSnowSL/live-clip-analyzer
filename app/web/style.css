@@ -1282,3 +1282,20 @@ body.view-report .window {
   white-space: pre-wrap;
   color: var(--text-dim, #9aa4b2);
 }
+
+
+/* ===== 原话证据 / 未覆盖区间（F03 / F01） ===== */
+.axle-quotes {
+  margin: 4px 0 6px;
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: var(--text-dim, #9aa4b2);
+}
+.axle-quotes .quote {
+  display: inline-block;
+  margin: 0 8px 4px 0;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(120, 170, 255, 0.10);
+}
+.coverage-gaps { margin-top: 4px; color: #ff8f8f; }

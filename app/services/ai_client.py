@@ -226,9 +226,13 @@ class AIClient:
 
     # ---------------- 对话 ----------------
 
-    async def chat(self, messages: list[dict], model: str | None = None,
-                   temperature: float = 0.3, max_tokens: int = 1200,
-                   json_mode: bool = False, kind: str = "llm") -> str:
+    async def chat_ex(self, messages: list[dict], model: str | None = None,
+                      temperature: float = 0.3, max_tokens: int = 1200,
+                      json_mode: bool = False, kind: str = "llm") -> dict:
+        """带元信息的对话调用：内容 + finish_reason + 实际模型名（F02）。
+
+        截断必须能被上层识别：finish_reason=length 时不能当成"分析完成"。
+        """
         ep = self._endpoint(kind)
         model = model or ep.model
         if not model:
@@ -244,7 +248,7 @@ class AIClient:
         try:
             data = await self._post_json(kind, "/chat/completions", payload)
         except AIError as exc:
-            # 部分本地服务不支持 response_format：仅在“参数被拒”时退一步重试
+            # 部分本地服务不支持 response_format：仅在"参数被拒"时退一步重试
             if json_mode and exc.status_code in (400, 404, 422):
                 payload.pop("response_format", None)
                 data = await self._post_json(kind, "/chat/completions", payload)
@@ -253,8 +257,22 @@ class AIClient:
         choices = data.get("choices") or []
         if not choices:
             raise AIError(kind + " 返回空 choices（模型 " + repr(model) + "）", kind=kind)
-        message = choices[0].get("message") or {}
-        return strip_reasoning(message.get("content") or "")
+        choice = choices[0] or {}
+        message = choice.get("message") or {}
+        content = strip_reasoning(message.get("content") or "")
+        return {
+            "content": content,
+            "finish_reason": str(choice.get("finish_reason") or ""),
+            "model": str(data.get("model") or model),
+            "usage": data.get("usage") or {},
+        }
+
+    async def chat(self, messages: list[dict], model: str | None = None,
+                   temperature: float = 0.3, max_tokens: int = 1200,
+                   json_mode: bool = False, kind: str = "llm") -> str:
+        result = await self.chat_ex(messages, model=model, temperature=temperature,
+                                    max_tokens=max_tokens, json_mode=json_mode, kind=kind)
+        return result["content"]
 
     async def chat_json(self, messages: list[dict], model: str | None = None,
                         temperature: float = 0.3, max_tokens: int = 1200,
@@ -277,6 +295,28 @@ class AIClient:
         if json_mode:
             return await self.chat_json(messages, model=model, max_tokens=max_tokens, kind="llm")
         return await self.chat(messages, model=model, max_tokens=max_tokens, kind="llm")
+
+    async def analyze_document_ex(self, text: str, instruction: str,
+                                  json_mode: bool = False, model: str | None = None,
+                                  max_tokens: int = 1600, kind: str = "llm") -> dict:
+        """文档分析的结构化版本：内容 + finish_reason + 解析结果（F02）。"""
+        prompt = instruction + "\n\n【文档内容】\n" + text
+        messages = [
+            {"role": "system", "content": "你是专业的文档分析助手，只根据给定内容作答。"},
+            {"role": "user", "content": prompt},
+        ]
+        result = await self.chat_ex(messages, model=model, max_tokens=max_tokens,
+                                    json_mode=json_mode, kind=kind)
+        parsed = None
+        parse_error = ""
+        if json_mode and result.get("content"):
+            try:
+                parsed = extract_json(result["content"])
+            except AIError as exc:
+                parse_error = str(exc)[:300]
+        result["parsed"] = parsed
+        result["parse_error"] = parse_error
+        return result
 
     async def transcribe(self, file_path: str | Path, language: str | None = None,
                          response_format: str | None = "verbose_json",
@@ -336,25 +376,47 @@ class AIClient:
         data = await self._get_json(kind, "/models")
         return sorted({str(m.get("id", "")) for m in data.get("data", []) if m.get("id")})
 
-    async def probe(self, kind: str = "llm") -> dict:
-        """本地能力自检：模型列表 + 真实生成 + JSON + 模型身份 + 耗时。
+    async def probe(self, kind: str = "llm", model: str | None = None) -> dict:
+        """本地能力自检（F07）：只探测**配置选定的模型**，不拿模型列表第一项顶替。
 
-        用无隐私的中文合成字幕，不接触用户素材。
+        证据分级：
+        - llm：真实生成 + JSON 解析 + 模型身份 + 耗时（verified_capabilities）
+        - asr / vision：仅列模型，明确标注 listed_only（不得声称已验证能力）
         """
-        result: dict[str, Any] = {"kind": kind, "ok": False}
+        result: dict = {"kind": kind, "ok": False, "verified_capabilities": []}
         ep = self.endpoints.get(kind) or self.endpoints["llm"]
+        selected = (model or ep.model or "").strip()
+        result["model"] = selected
+        result["configured_model"] = ep.model
         result["target"] = ep.target.as_dict() if ep.target else None
-        result["model"] = ep.model
+        result["send_auth"] = bool(ep.target.send_auth) if ep.target else False
+        result["config_revision"] = _config_revision(self.cfg)
         if not ep.allowed:
             result["error"] = ep.error
             return result
+
         started = time.monotonic()
         try:
             models = await self.list_models(kind)
             result["models_count"] = len(models)
-            result["models_has_declared"] = (ep.model in models) if ep.model else None
+            result["models_has_selected"] = (selected in models) if selected else None
+            result["models_sample"] = models[:20]
         except AIError as exc:
             result["models_error"] = str(exc)
+
+        if kind != "llm":
+            result["capability"] = "listed_only"
+            result["note"] = ("该能力当前只验证了模型列表与端点连通；"
+                              "未执行推理，不能作为能力验收")
+            result["ok"] = bool(result.get("models_count"))
+            result["latency_seconds"] = round(time.monotonic() - started, 2)
+            return result
+
+        if not selected:
+            result["error"] = "未配置文本模型名，无法做生成探测"
+            result["latency_seconds"] = round(time.monotonic() - started, 2)
+            return result
+
         text_probe = (
             "【测试素材】01:00:00 主播说今天我们来聊聊显卡；"
             "01:00:03 观众刷屏说想要 8GB 也能跑；"
@@ -364,14 +426,26 @@ class AIClient:
             {"role": "system", "content": "你是字幕分析助手，只输出 JSON。"},
             {"role": "user", "content": (
                 "下面是带时间戳的字幕，请找出 1 个值得切片的内容点，只输出 JSON："
-                '{"points":[{"start":"HH:MM:SS","end":"HH:MM:SS","title":"15 字内","score":8}]}'
+                '{"points":[{"start":"01:00:00","end":"01:00:08","title":"15 字内",'
+                '"score":8,"quotes":[{"sentence_id":1,"text":"原话","use":"开场"}]}]}'
                 "\n\n" + text_probe)},
         ]
         try:
-            content = await self.chat(messages, max_tokens=256, json_mode=True, kind=kind)
+            response = await self.chat_ex(messages, model=selected, max_tokens=256,
+                                          json_mode=True, kind=kind)
             result["generated"] = True
             result["latency_seconds"] = round(time.monotonic() - started, 2)
-            parsed = extract_json(content)
+            if response.get("finish_reason") == "length":
+                result["error"] = "生成被截断（finish_reason=length）"
+                return result
+            result["response_model"] = response.get("model")
+            parsed = response.get("parsed")
+            if parsed is None:
+                try:
+                    parsed = extract_json(response.get("content") or "")
+                except AIError as exc:
+                    result["error"] = "生成内容不是可解析 JSON: " + str(exc)[:160]
+                    return result
             points = parsed.get("points") if isinstance(parsed, dict) else None
             result["json_ok"] = isinstance(points, list) and bool(points)
             if result["json_ok"]:
@@ -381,11 +455,21 @@ class AIClient:
                     "title": str(first.get("title") or "")[:40],
                     "score": first.get("score"),
                 }
+                result["verified_capabilities"] = ["chat_completions", "json_output"]
+            result["capability"] = "verified_generation"
             result["ok"] = bool(result.get("json_ok"))
         except AIError as exc:
             result["error"] = str(exc)
             result["latency_seconds"] = round(time.monotonic() - started, 2)
         return result
+
+def _config_revision(cfg) -> str:
+    """探测结果绑定的配置版本：设置变化后旧结论自动失效（F07）。"""
+    try:
+        from ..config import config_fingerprint
+        return config_fingerprint(cfg)
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def extract_json(text: str) -> dict:

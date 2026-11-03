@@ -30,6 +30,11 @@ inference:
   mode: strict_local           # strict_local（默认）/ allow_remote
   text_concurrency: 1          # 本地文本模型并发（8GB 单卡建议 1）
   gpu_serial: true             # Whisper 与文本模型跨任务分阶段串行占用显卡
+  runtime: external            # 文本模型驻留由谁管理：
+                               #   none=不管理 / external=外部服务(只读检查)
+                               #   ollama=用 /api/ps + keep_alive 卸载 / managed=本程序拉起的子进程
+  model_profile: ""            # profile 名（写入证据，便于复现）
+  runtime_command: []          # runtime=managed 时的启动命令（字符串数组）
 
 ai:
   base_url: http://127.0.0.1:11434/v1
@@ -40,6 +45,7 @@ ai:
   asr_model: ""                # 云端 ASR 模型名（asr.engine: api 时才用）
   timeout: 300                 # 单次请求超时（秒）；本地大模型可能较慢
   concurrency: 2               # 并发调用上限（本地推理建议 1~2）
+  num_ctx: 8192                # 本地模型上下文窗口（token 预算核算的上限来源）
   # 高级设置：每个模型能力可单独指定接口地址与密钥（空值 = 继承上面的全局配置）
   endpoints:
     llm: {base_url: "", api_key: "", auth_mode: ""}
@@ -68,9 +74,11 @@ axle:
   window_seconds: 600                   # LLM 找内容点的分窗大小（秒）
   overlap_seconds: 60                   # 相邻窗重叠（秒），避免漏掉跨窗内容点
   target_min_seconds: 30                # 目标最短时长（秒）
-  target_max_seconds: 900               # 目标最长时长（秒）= 15 分钟（软约束：超过即压缩/拆分）
-  hard_max_seconds: 3600                # 硬上限（秒）= 1 小时（硬约束：超过一定拆分，且不会被 target_max 抬高）
+  target_max_seconds: 3600              # 目标最长时长（秒）= 1 小时（软约束：超过即拆分；F08 恢复既定默认）
+  hard_max_seconds: 3600                # 硬上限（秒）= 1 小时（硬约束：独立生效，不会被 target_max 抬高）
   prompt_token_budget: 6000             # 单次提示词的输入 token 预算（超出自动细分窗口，不截断）
+  output_reserve_tokens: 1200           # 为模型输出预留的 token（与预算一起核算）
+  prompt_safety_margin: 200             # 安全余量（模板/格式开销）
   min_axle_seconds: 20                  # 最短轴时长（秒），过短碎片丢弃
   merge_gap_seconds: 30                 # 相邻内容点合并间隔（秒）
   max_axles: 100                        # 最多输出轴数

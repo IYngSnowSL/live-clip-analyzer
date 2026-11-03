@@ -1,16 +1,13 @@
 """自动打轴：唯一核心功能。
 
-从 ASR 字幕中自动找出可切片的“轴”（内容单元），为切片二创提供
-精确起止时间与内容说明（标题 / 理由 / 评分）。
-
-流程（ADR-0006 + 本轮 S3 修复）：
-1. 字幕**编号**（句子 ID + 完整起止）→ LLM 分窗分析，返回 start_id/end_id
-   （R09：不再只给句子起点，模型无法可靠选句末）
-2. 提示词输入受 token 预算约束，超预算按句子边界细分窗口（不截断）
-3. 逐条校验模型输出（类型/有限数值/分数/顺序/边界/句子引用），坏条目跳过并留诊断（R10）
-4. 合并相邻内容点；target_max 是软约束、hard_max 是硬上限且互相独立（R08）
-5. ffmpeg silencedetect 静音点精修边界，精修后重新检查长度
-6. 输出覆盖率：哪个窗口失败、哪段时间没分析到（R05）
+流程（ADR-0006 + F01/F02/F03/F08）：
+1. 字幕编号（句子 ID + 完整起止），按 token 预算分块；
+2. 每块只把**本块 ID 集合**交给模型，模型返回 start_id/end_id + 结构化原话 quotes；
+3. 逐块解析结果并分类：ok / empty / all_invalid / protocol_invalid，
+   失败或降级进入覆盖率与重试清单（不再伪装成功）；
+4. 合并相邻内容点；target_max 是承诺约束、hard_max 是硬约束，句子对齐**不得**越过上限；
+5. 静音精修后再做一次长度复核（无论是否检测到静音）；
+6. 拆分/合并后重新关联证据，避免子片段沿用轴外原话。
 """
 from __future__ import annotations
 
@@ -19,62 +16,84 @@ import re
 from itertools import zip_longest
 
 from .ai_client import AIError
-from .coverage import build_llm_coverage
+from .coverage import (
+    STATUS_DEGRADED,
+    STATUS_FAILED,
+    STATUS_SUCCESS_EMPTY,
+    STATUS_SUCCESS_POINTS,
+    build_llm_coverage,
+)
 from .ffmpeg_utils import ffmpeg_bin, ffprobe_info, run_async
 from .gpu_stage import stage_scope
-from .llm_schema import build_window_block, format_ts as fmt_ts, index_segments, validate_points
+from .identity import block_signature
+from .llm_schema import (
+    PARSE_ALL_INVALID,
+    PARSE_EMPTY,
+    PARSE_OK,
+    PARSE_PROTOCOL_INVALID,
+    build_window_block,
+    estimate_tokens,
+    format_ts as fmt_ts,
+    index_segments,
+    validate_points,
+)
+
+PROMPT_VERSION = "axle-2026-11-03-quotes-v1"
 
 
-# ---------------- LLM 找内容点 ----------------
+# ---------------- 提示词 ----------------
 
 def _build_prompt(axle_cfg) -> str:
-    """按当前配置动态生成找点提示词，长度口径与配置永不漂移。"""
     t_min = int(getattr(axle_cfg, "target_min_seconds", 30))
-    t_max = int(getattr(axle_cfg, "target_max_seconds", 900))
+    t_max = int(getattr(axle_cfg, "target_max_seconds", 3600))
     h_max = int(getattr(axle_cfg, "hard_max_seconds", 3600))
     return (
         "你是专业的直播切片策划师。下面是一段直播录播的带编号字幕，"
-        "每行格式：[句子ID] 起-止 内容。\n\n"
-        "请找出所有值得切成二创切片的内容点（名场面、趣点、高光、爆点、话题、情绪拉满时刻），"
-        "为每个内容点打轴。\n\n"
-        "**必须用句子 ID 指定边界**：start_id 取该内容点第一句的 ID，"
-        "end_id 取最后一句的 ID（含该句）。边界必须落在完整句子上，不能截断半句话。\n\n"
+        "每行格式：[句子ID] 起-止 内容。**你只能使用这些出现过的句子 ID。**\n\n"
+        "请找出所有值得切成二创切片的内容点并为每个内容点打轴。\n\n"
         "严格只输出一个 JSON 对象（不要代码块、不要解释文字），格式：\n"
         '{"points": [\n'
-        '  {"start_id": 12, "end_id": 18, "title": "切片标题（15字内）", '
-        '"reason": "为什么值得切", "score": 8}\n'
+        '  {"start_id": 12, "end_id": 18,\n'
+        '   "title": "切片标题（15字内）",\n'
+        '   "reason": "为什么值得切（起因/看点/情绪点/适合的二创类型）",\n'
+        '   "score": 8,\n'
+        '   "quotes": [\n'
+        '     {"sentence_id": 12, "text": "逐字原话", "use": "开场"},\n'
+        '     {"sentence_id": 16, "text": "逐字原话", "use": "标题/结尾/笑点"}\n'
+        "   ]}\n"
         "]}\n\n"
         "要求：\n"
         f"- 每个内容点目标 {t_min}~{t_max} 秒；内容自然更长时最多 {h_max} 秒\n"
+        "- start_id / end_id 必须是整数，且都在本块字幕中出现过；边界落在完整句子上\n"
         "- score 为 0~10 的有限数值，10 分 = 顶级名场面；低于 5 分的不要输出\n"
-        "- start_id / end_id 必须是字幕里真实出现过的整数 ID，不能编造\n"
-        "- reason 必须详细具体，包含“素材用途”分析：说明为什么值得切（起因、看点、情绪点、"
-        "适合做什么类型的二创），并引用该片段内 2~4 条**原话素材**——原话逐字取自字幕行、"
-        "用引号括起、附句子 ID，方便视频创作者判断每句素材的用途（开场/标题/结尾/笑点）\n"
+        "- quotes 必须是本块内 2~4 条**逐字原话**：text 直接抄字幕原文（不要改写、不要加引号），"
+        "sentence_id 用该行开头的 ID，use 说明用途（开场/标题/结尾/笑点）\n"
+        "- reason 里如需引用时间点，只能写本块内已出现过的句子 ID\n"
+        "- 真的没有值得切的内容就返回 {\"points\": []}，不要编造\n"
         "- 宁可多给候选，不要漏掉精彩内容"
     )
 
 
-# 兼容旧接口：某些地方仍按 HH:MM:SS 处理
-def _ts_to_seconds(ts: str) -> float:
-    parts = str(ts or "").strip().split(":")
-    try:
-        if len(parts) == 3:
-            return int(parts[0]) * 3600 + int(parts[1]) * 60 + float(parts[2])
-        if len(parts) == 2:
-            return int(parts[0]) * 60 + float(parts[1])
-    except (TypeError, ValueError):
-        pass
-    return 0.0
+def _fixed_token_cost(axle_cfg) -> int:
+    """系统提示 + 任务指令 + 输出预留 + 安全余量（F06）。"""
+    prompt_tokens = estimate_tokens(_build_prompt(axle_cfg))
+    output_reserve = int(getattr(axle_cfg, "output_reserve_tokens", 1200) or 1200)
+    margin = int(getattr(axle_cfg, "prompt_safety_margin", 200) or 200)
+    return prompt_tokens + output_reserve + margin
 
 
 def plan_blocks(sentences: list[dict], axle_cfg) -> list[dict]:
-    """按时间窗 + token 预算规划 LLM 调用块（块内字幕编号不截断）。"""
+    """按时间窗 + token 预算规划 LLM 调用块。"""
     if not sentences:
         return []
     window = max(60, int(getattr(axle_cfg, "window_seconds", 600)))
     overlap = max(0, int(getattr(axle_cfg, "overlap_seconds", 60)))
     budget = int(getattr(axle_cfg, "prompt_token_budget", 6000) or 6000)
+    fixed = _fixed_token_cost(axle_cfg)
+    if budget - fixed < 128:
+        raise AIError(
+            f"提示词预算不足：prompt_token_budget={budget}，"
+            f"指令+输出预留+余量已占 {fixed}，请提高预算或降低输出预留")
     step = max(window // 5, window - overlap)
 
     total_start = float(sentences[0]["start"])
@@ -88,7 +107,9 @@ def plan_blocks(sentences: list[dict], axle_cfg) -> list[dict]:
             break
         win_start = cursor
         win_end = min(win_start + window, total_end)
-        for block in build_window_block(sentences, win_start, win_end, budget):
+        for offset, block in enumerate(build_window_block(
+                sentences, win_start, win_end, budget, fixed_tokens=fixed)):
+            block["key"] = f"w{len(blocks):04d}"
             block["window_start"] = win_start
             block["window_end"] = win_end
             blocks.append(block)
@@ -97,78 +118,148 @@ def plan_blocks(sentences: list[dict], axle_cfg) -> list[dict]:
 
 
 async def find_points(client, sentences: list[dict], axle_cfg, task_id: str = "",
-                      gpu_serial: bool = True,
-                      text_concurrency: int = 1) -> tuple[list[dict], dict, list[str]]:
-    """分窗调 LLM 找内容点。返回 (points, coverage, warnings)。"""
+                      gpu_serial: bool = True, text_concurrency: int = 1,
+                      runtime=None, profile: dict | None = None,
+                      ledger=None, model_name: str = "",
+                      ) -> tuple[list[dict], object, list[str]]:
+    """分块找内容点。返回 (points, StageCoverage, warnings)。"""
     blocks = plan_blocks(sentences, axle_cfg)
+    media_start = float(sentences[0]["start"]) if sentences else 0.0
+    media_end = float(sentences[-1]["end"]) if sentences else 0.0
     if not blocks:
-        return [], build_llm_coverage([], [], 0.0), []
-    media_start = float(sentences[0]["start"])
-    media_end = float(sentences[-1]["end"])
-    total_seconds = max(0.0, media_end - media_start)
-    id_index = {s["id"]: s for s in sentences}
+        return [], build_llm_coverage([], {}, 0.0), []
+
+    # 覆盖率分母只算"计划分析的字幕区间并集"：
+    # 片头/片尾无语音的空隙不属于失败，不能把全量覆盖压成 93%（F01）
+    from .coverage import merge_intervals as _merge
+    spans = _merge([(float(b["start"]), float(b["end"])) for b in blocks])
+    total_seconds = sum(e - s for s, e in spans)
+    by_id = {s["id"]: s for s in sentences}
     prompt = _build_prompt(axle_cfg)
+    max_output = int(getattr(axle_cfg, "output_reserve_tokens", 1200) or 1200)
 
     parallel = max(1, min(int(text_concurrency or 1), int(getattr(client, "concurrency", 1) or 1)))
     sem = asyncio.Semaphore(parallel)
-    failed: list[dict] = []
+    results: dict[str, dict] = {}
     warnings: list[str] = []
     collected: list[list[dict]] = []
+    evidence_issues = 0
+
+    ledger_model = model_name or str(getattr(client, "llm_model", "") or "")
 
     async def one(block: dict) -> None:
+        nonlocal evidence_issues
+        key = block["key"]
+        tag = f"[{fmt_ts(block['start'])}-{fmt_ts(block['end'])}] "
+        signature = block_signature(block["text"], ledger_model, PROMPT_VERSION, max_output)
+        if ledger is not None:
+            cached = ledger.get(signature)
+            if cached is not None:
+                results[key] = dict(cached.get("result") or {"status": STATUS_SUCCESS_POINTS})
+                for point in cached.get("points") or []:
+                    item = dict(point)
+                    item["block_key"] = key
+                    collected.append(item)
+                ledger.note_reuse()
+                return
         try:
             async with sem:
-                data = await client.analyze_document(
-                    block["text"], prompt, json_mode=True, max_tokens=4000)
+                response = await client.analyze_document_ex(
+                    block["text"], prompt, json_mode=True, max_tokens=max_output)
         except AIError as exc:
-            failed.append({
-                "start": round(float(block["start"]), 2),
-                "end": round(float(block["end"]), 2),
-                "error": f"{type(exc).__name__}: {exc}"[:300],
-            })
-            print(f"[axle] 分窗找内容点失败 ({fmt_ts(block['start'])}): {exc}")
+            results[key] = {"status": STATUS_FAILED,
+                            "error": f"{type(exc).__name__}: {exc}"[:300]}
+            if ledger is not None:
+                ledger.put(signature, {"failed": True, "status": STATUS_FAILED,
+                                       "error": results[key]["error"]})
+            print(f"[axle] 分块分析失败 {tag}{exc}")
             return
-        points, warns = validate_points(
-            data,
-            window_start=float(block["start"]) - 60.0,
-            window_end=float(block["end"]) + 60.0,
+
+        finish_reason = str(response.get("finish_reason") or "")
+        if finish_reason == "length":
+            results[key] = {"status": STATUS_FAILED, "error": "模型输出被截断（finish_reason=length）"}
+            warnings.append(tag + "模型输出被截断，该块未产出可靠结果")
+            return
+
+        parsed = response.get("parsed")
+        if parsed is None:
+            # 交给统一解析器再试一次（保留原始错误）
+            from .ai_client import extract_json
+            try:
+                parsed = extract_json(response.get("content") or "")
+            except AIError as exc:
+                results[key] = {"status": STATUS_FAILED, "error": str(exc)[:300]}
+                warnings.append(tag + "模型输出不是可解析 JSON")
+                return
+
+        points, block_warnings, outcome = validate_points(
+            parsed,
+            block_ids=block["ids"],
+            sentences=by_id,
+            block_start=float(block["start"]),
+            block_end=float(block["end"]),
             media_start=media_start,
             media_end=media_end,
-            id_index=id_index,
         )
-        window_tag = f"[{fmt_ts(block['start'])}-{fmt_ts(block['end'])}] "
-        warnings.extend(window_tag + w for w in warns[:20])
-        collected.append(points)
+        if outcome == PARSE_PROTOCOL_INVALID:
+            results[key] = {"status": STATUS_FAILED,
+                            "error": "模型返回缺少 points 数组（协议无效）"}
+            warnings.extend(tag + w for w in block_warnings[:10])
+            return
+        if outcome == PARSE_EMPTY:
+            results[key] = {"status": STATUS_SUCCESS_EMPTY}
+            warnings.extend(tag + w for w in block_warnings[:10])
+            return
+        if outcome == PARSE_ALL_INVALID:
+            results[key] = {"status": STATUS_DEGRADED,
+                            "error": "模型有返回但全部条目无效"}
+            warnings.extend(tag + w for w in block_warnings[:10])
+            return
 
-    # 整个 LLM 阶段持有 GPU 阶段锁（跨任务串行），内部再按并发上限并行
-    async with stage_scope("llm", task_id, enabled=gpu_serial):
+        warnings.extend(tag + w for w in block_warnings[:20])
+        for point in points:
+            if not point.get("evidence_ok", True):
+                evidence_issues += 1
+            point["block_key"] = key
+            collected.append(point)
+        status = STATUS_SUCCESS_POINTS
+        if block_warnings:
+            status = STATUS_DEGRADED
+            results[key] = {"status": status, "error": "部分条目被丢弃"}
+        else:
+            results[key] = {"status": status}
+        if ledger is not None and status == STATUS_SUCCESS_POINTS:
+            # 只把"干净成功"的块写进可复用账本；降级块下次应重算
+            ledger.put(signature, {"status": status, "result": results[key],
+                                   "points": points})
+
+    async with stage_scope("llm", task_id, enabled=gpu_serial,
+                           runtime=runtime, profile=profile):
         await asyncio.gather(*(one(b) for b in blocks))
 
-    windows = [{"start": b["start"], "end": b["end"]} for b in blocks]
-    coverage = build_llm_coverage(windows, failed, total_seconds)
-    if blocks and len(failed) >= len(blocks):
-        raise AIError("所有分窗的内容点分析均失败，请检查本地文本模型配置")
+    coverage = build_llm_coverage(
+        [{"key": b["key"], "start": b["start"], "end": b["end"]} for b in blocks],
+        results, total_seconds, warnings=warnings)
 
-    points = [p for sub in collected for p in sub]
+    points = [p for sub in collected for p in ([sub] if isinstance(sub, dict) else [])]
     points = _dedupe_points(points)
+    if evidence_issues:
+        warnings.append(f"有 {evidence_issues} 条内容点的原话证据未通过核实（已标记 evidence_ok=false）")
     return points, coverage, warnings
 
 
 def _dedupe_points(points: list[dict]) -> list[dict]:
-    """跨窗去重：起点相近且区间高度重叠时保留分数高的那个。
-
-    只合并真正重合的区间，避免把相邻但不同的话题吞掉。
-    """
     points.sort(key=lambda p: (p["start"], -(p["score"] or 0)))
     kept: list[dict] = []
     for p in points:
         duplicate = False
-        for kept_point in kept:
-            if abs(p["start"] - kept_point["start"]) < 5 and _overlap_ratio(p, kept_point) > 0.8:
-                if (p["score"] or 0) > (kept_point["score"] or 0):
-                    kept_point.update(
-                        start=p["start"], end=p["end"], title=p["title"],
-                        reason=p["reason"], score=p["score"])
+        for other in kept:
+            if abs(p["start"] - other["start"]) < 5 and _overlap_ratio(p, other) > 0.8:
+                if (p["score"] or 0) > (other["score"] or 0):
+                    other.update(start=p["start"], end=p["end"], title=p["title"],
+                                 reason=p["reason"], score=p["score"],
+                                 quotes=p.get("quotes") or [],
+                                 evidence_ok=p.get("evidence_ok", True))
                 duplicate = True
                 break
         if not duplicate:
@@ -185,11 +276,10 @@ def _overlap_ratio(a: dict, b: dict) -> float:
     return inter / shorter if shorter > 0 else 0.0
 
 
-# ---------------- 合并 + 长度约束 ----------------
+# ---------------- 合并 + 长度约束（F08） ----------------
 
 def _nearest_sentence_cut(target: float, sentences: list[dict] | None,
                           tolerance: float = 8.0) -> float | None:
-    """把切点对齐到最近的句子起点，避免切在句中。"""
     if not sentences:
         return None
     best = None
@@ -203,7 +293,10 @@ def _nearest_sentence_cut(target: float, sentences: list[dict] | None,
 
 def _split_span(start: float, end: float, target_max: float, target_min: float,
                 sentences: list[dict] | None = None) -> list[tuple[float, float]]:
-    """把 [start, end) 切成若干段，每段不超过 target_max，且保证循环前进。"""
+    """切成不超过 target_max 的若干段。
+
+    句子对齐只在**不越过上限**时采用（F08：对齐到 65 秒会突破 60 秒承诺）。
+    """
     pieces: list[tuple[float, float]] = []
     cur = float(start)
     end = float(end)
@@ -215,31 +308,46 @@ def _split_span(start: float, end: float, target_max: float, target_min: float,
             break
         cut = cur + target_max
         aligned = _nearest_sentence_cut(cut, sentences)
-        if aligned is not None and aligned > cur + 0.5 and end - aligned > 0.5:
+        if aligned is not None and cur + 0.5 < aligned <= cut:
             cut = aligned
         if cut - cur < max(1.0, target_min * 0.5):
-            # 对齐失败/切太碎：退回固定切点，保证每轮都有进展
             cut = cur + target_max
         cut = min(cut, end)
         pieces.append((cur, cut))
         cur = cut
     if end - cur > 1e-6:
         pieces.append((cur, end))
+    # 尾段过短时并入前一段（并保证不越过硬上限由调用方再校验）
+    if len(pieces) >= 2 and (pieces[-1][1] - pieces[-1][0]) < max(1.0, target_min):
+        s0, _ = pieces[-2]
+        e0 = pieces[-1][1]
+        if e0 - s0 <= target_max + 1e-6:
+            pieces = pieces[:-2] + [(s0, e0)]
     return pieces
+
+
+def _filter_quotes(quotes: list[dict] | None, start: float, end: float) -> list[dict]:
+    out = []
+    for q in quotes or []:
+        qs = float(q.get("start", -1))
+        qe = float(q.get("end", -1))
+        if qs >= start - 0.01 and qe <= end + 0.01:
+            out.append(q)
+    return out
+
+
+def _with_part_labels(axle: dict, idx: int, total: int) -> dict:
+    title = axle.get("title") or ""
+    if total > 1 and title:
+        title = f"{title}（第 {idx}/{total} 段）"
+    return {**axle, "title": title, "part_index": idx, "part_total": total}
 
 
 def merge_points(points: list[dict], axle_cfg,
                  sentences: list[dict] | None = None) -> list[dict]:
-    """合并相邻内容点，应用长度约束。
-
-    R08 口径：
-    - hard_max 是硬上限，独立生效，不再被 target_max 抬高；
-    - target_max 是“承诺约束”：超过就拆，拆完每段 ≤ target_max；
-    - target_min 是拆分时的最小段长（避免切出碎片）；
-    - 静音精修后由调用方再次复核长度。
-    """
+    """合并相邻内容点并应用长度约束。"""
     target_min = float(getattr(axle_cfg, "target_min_seconds", 30))
-    target_max = float(getattr(axle_cfg, "target_max_seconds", 900))
+    target_max = float(getattr(axle_cfg, "target_max_seconds", 3600))
     hard_max = float(getattr(axle_cfg, "hard_max_seconds", 3600))
     merge_gap = float(getattr(axle_cfg, "merge_gap_seconds", 30))
     min_axle = max(0.0, float(getattr(axle_cfg, "min_axle_seconds", 20)))
@@ -247,15 +355,17 @@ def merge_points(points: list[dict], axle_cfg,
     if not points:
         return []
     if target_max > hard_max:
-        target_max = hard_max  # 配置层已校验，这里再兜一层
+        target_max = hard_max
     points = sorted(points, key=lambda p: p["start"])
 
     merged: list[dict] = []
     for p in points:
         if merged and p["start"] - merged[-1]["end"] <= merge_gap:
             merged[-1]["end"] = max(merged[-1]["end"], p["end"])
+            merged[-1]["quotes"] = list(merged[-1].get("quotes") or []) + list(p.get("quotes") or [])
             if (p["score"] or 0) > (merged[-1]["score"] or 0):
-                merged[-1].update(score=p["score"], title=p["title"], reason=p["reason"])
+                merged[-1].update(score=p["score"], title=p["title"], reason=p["reason"],
+                                  evidence_ok=p.get("evidence_ok", True))
             continue
         merged.append(dict(p))
 
@@ -267,24 +377,22 @@ def merge_points(points: list[dict], axle_cfg,
             continue
         if dur > target_max:
             pieces = _split_span(span_start, span_end, target_max, target_min, sentences)
-            total = len(pieces)
             for idx, (s, e) in enumerate(pieces, 1):
-                title = p.get("title") or ""
-                if total > 1 and title:
-                    title = f"{title}（第 {idx}/{total} 段）"
-                axles.append({
-                    **p, "start": round(s, 2), "end": round(e, 2), "title": title,
-                    "part_index": idx, "part_total": total,
-                })
+                piece = _with_part_labels(p, idx, len(pieces))
+                piece["start"], piece["end"] = round(s, 2), round(e, 2)
+                piece["quotes"] = _filter_quotes(p.get("quotes"), s, e)
+                piece["evidence_ok"] = bool(piece["quotes"]) or not p.get("quotes")
+                axles.append(piece)
         elif dur >= min_axle:
             axles.append({**p, "start": round(span_start, 2), "end": round(span_end, 2)})
 
-    # 拆分后仍可能有超硬上限的段（理论上不会），强制再切
     repaired: list[dict] = []
     for a in axles:
         if float(a["end"]) - float(a["start"]) > hard_max + 1e-6:
             for s, e in _split_span(a["start"], a["end"], hard_max, target_min, sentences):
-                repaired.append({**a, "start": round(s, 2), "end": round(e, 2)})
+                piece = {**a, "start": round(s, 2), "end": round(e, 2)}
+                piece["quotes"] = _filter_quotes(a.get("quotes"), s, e)
+                repaired.append(piece)
         else:
             repaired.append(a)
 
@@ -297,7 +405,6 @@ def merge_points(points: list[dict], axle_cfg,
 
 async def detect_silences(video_path, threshold_db: float = -35,
                           min_seconds: float = 0.4) -> list[dict]:
-    """ffmpeg silencedetect 检测全片静音区间，返回 [{start, end}]。"""
     cmd = [
         ffmpeg_bin(), "-hide_banner", "-i", str(video_path),
         "-af", f"silencedetect=noise={threshold_db}dB:d={min_seconds}",
@@ -325,7 +432,6 @@ async def detect_silences(video_path, threshold_db: float = -35,
 
 def refine_axle_bounds(axle: dict, silences: list[dict], pad: float = 0.3,
                        min_dur: float = 5.0) -> dict:
-    """用静音点精修轴边界：起点移到最近静音区之后，终点移到最近静音区之前。"""
     start, end = float(axle["start"]), float(axle["end"])
     orig_start, orig_end = start, end
 
@@ -352,10 +458,11 @@ def refine_axle_bounds(axle: dict, silences: list[dict], pad: float = 0.3,
     return {**axle, "start": round(start, 2), "end": round(end, 2)}
 
 
-def recheck_lengths(axles: list[dict], axle_cfg) -> list[dict]:
-    """静音精修后的长度复核（R08）：超过硬上限的再拆，过短的丢弃。"""
+def recheck_lengths(axles: list[dict], axle_cfg,
+                    sentences: list[dict] | None = None) -> list[dict]:
+    """最终长度复核（无论是否检测到静音都要跑）。"""
     hard_max = float(getattr(axle_cfg, "hard_max_seconds", 3600))
-    target_max = min(float(getattr(axle_cfg, "target_max_seconds", 900)), hard_max)
+    target_max = min(float(getattr(axle_cfg, "target_max_seconds", 3600)), hard_max)
     target_min = float(getattr(axle_cfg, "target_min_seconds", 30))
     min_axle = max(0.0, float(getattr(axle_cfg, "min_axle_seconds", 20)))
     out: list[dict] = []
@@ -364,9 +471,11 @@ def recheck_lengths(axles: list[dict], axle_cfg) -> list[dict]:
         if end - start < min_axle:
             continue
         if end - start > target_max + 1e-6:
-            for s, e in _split_span(start, end, target_max, target_min):
+            pieces = _split_span(start, end, target_max, target_min, sentences)
+            for s, e in pieces:
                 if e - s >= min_axle:
-                    out.append({**a, "start": round(s, 2), "end": round(e, 2)})
+                    out.append({**a, "start": round(s, 2), "end": round(e, 2),
+                                "quotes": _filter_quotes(a.get("quotes"), s, e)})
         else:
             out.append({**a, "start": round(start, 2), "end": round(end, 2)})
     return out
@@ -376,24 +485,22 @@ def recheck_lengths(axles: list[dict], axle_cfg) -> list[dict]:
 
 async def build_axles(client, video_path, asr_segments: list[dict], axle_cfg,
                       task_id: str = "", gpu_serial: bool = True,
-                      text_concurrency: int = 1) -> tuple[list[dict], dict]:
-    """自动打轴主入口：编号字幕 → LLM 找点 → 合并约束 → 静音精修。
-
-    返回 (axles, meta)。meta 含覆盖率与诊断，供任务状态与页面展示。
-    """
+                      text_concurrency: int = 1, runtime=None,
+                      profile: dict | None = None, ledger=None,
+                      model_name: str = "") -> tuple[list[dict], dict]:
     sentences = index_segments(asr_segments)
     meta: dict = {
         "sentences": len(sentences),
         "points": 0,
         "blocks": 0,
         "warnings": [],
+        "prompt_version": PROMPT_VERSION,
         "coarse_timestamps": False,
     }
     if not sentences:
         meta["warnings"].append("ASR 结果为空或时间戳非法，无法打轴")
         return [], meta
 
-    # 时间戳精度诊断：整块一句（例如远端只回全文）时提醒
     durations = [s["end"] - s["start"] for s in sentences]
     if durations:
         median = sorted(durations)[len(durations) // 2]
@@ -405,23 +512,29 @@ async def build_axles(client, video_path, asr_segments: list[dict], axle_cfg,
 
     points, coverage, warnings = await find_points(
         client, sentences, axle_cfg, task_id=task_id,
-        gpu_serial=gpu_serial, text_concurrency=text_concurrency)
+        gpu_serial=gpu_serial, text_concurrency=text_concurrency,
+        runtime=runtime, profile=profile, ledger=ledger, model_name=model_name)
     meta["points"] = len(points)
+    # F02：全部块都失败要明确失败（而不是产出 0 个轴再标"完成"）
+    if coverage.total and len(coverage.failed) >= coverage.total:
+        exc = AIError("所有分块的内容点分析均失败：" +
+                      (coverage.failed[0]["error"] if coverage.failed else "无可用结果"))
+        exc.coverage = coverage
+        raise exc
     meta["coverage"] = coverage
     meta["warnings"].extend(warnings)
     if not points:
         return [], meta
 
     axles = merge_points(points, axle_cfg, sentences)
-    if axles:
-        silences = await detect_silences(
-            video_path,
-            float(getattr(axle_cfg, "silence_threshold_db", -35)),
-            float(getattr(axle_cfg, "silence_min_seconds", 0.4)),
-        )
-        if silences:
-            axles = [refine_axle_bounds(a, silences) for a in axles]
-            axles = recheck_lengths(axles, axle_cfg)
+    silences = await detect_silences(
+        video_path,
+        float(getattr(axle_cfg, "silence_threshold_db", -35)),
+        float(getattr(axle_cfg, "silence_min_seconds", 0.4)),
+    )
+    if silences:
+        axles = [refine_axle_bounds(a, silences) for a in axles]
+    axles = recheck_lengths(axles, axle_cfg, sentences)
     axles.sort(key=lambda a: a["start"])
     meta["axles"] = len(axles)
     return axles, meta

@@ -18,8 +18,8 @@ from .. import __version__, models
 from ..config import load_config
 from ..services import local_asr
 from ..services.ai_client import AIClient
-from ..services.gpu_stage import GPU
-from ..services.policy import InferencePolicy
+from ..services.gpu_stage import GPU, stage_scope
+from ..services.policy import InferencePolicy, PolicyViolation
 from ..services.validation import ConfigError
 
 router = APIRouter(prefix="/api/status", tags=["status"])
@@ -65,7 +65,14 @@ async def _nvidia_smi() -> dict:
 @router.get("")
 async def diagnostics():
     cfg, config_errors = _check_cfg()
-    policy = InferencePolicy(cfg)
+    try:
+        policy = InferencePolicy(cfg)
+        policy_desc = policy.describe()
+    except PolicyViolation as exc:
+        # F04：未知模式直接作为配置错误展示，不再当成"允许远端"
+        policy = None
+        policy_desc = {"mode": str(getattr(cfg.inference, "mode", "")),
+                       "error": str(exc), "targets": []}
 
     whisper_bin = ""
     whisper_error = ""
@@ -84,7 +91,7 @@ async def diagnostics():
     return {
         "version": __version__,
         "config_errors": config_errors,
-        "inference": policy.describe(),
+        "inference": policy_desc,
         "gpu_stage": GPU.snapshot(),
         "tools": {
             "ffmpeg": shutil.which("ffmpeg") or "",
@@ -116,12 +123,18 @@ async def diagnostics():
 
 
 @router.post("/probe")
-async def probe(kind: str = Query("llm", pattern="^(llm|asr|vision)$")):
-    """真实生成探测：模型列表 + 合成字幕生成 + JSON 解析 + 模型身份 + 耗时。"""
+async def probe(kind: str = Query("llm", pattern="^(llm|asr|vision)$"),
+                model: str = Query("", description="留空=用当前配置的模型名")):
+    """能力探测：只探测配置选定的模型；llm 做真实生成，asr/vision 仅列模型。
+
+    探测同样经过 GPU 阶段协调（F05），避免诊断请求和转写抢显卡。
+    """
     cfg, _ = _check_cfg()
     client = AIClient(cfg)
     try:
-        result = await client.probe(kind)
+        async with stage_scope("probe", "",
+                               enabled=bool(getattr(cfg.inference, "gpu_serial", True))):
+            result = await client.probe(kind, model=model or None)
         result["describe"] = client.describe()
         return result
     except Exception as exc:  # noqa: BLE001

@@ -15,7 +15,8 @@ from pydantic import BaseModel
 from .. import models
 from ..config import load_config
 from ..services.validation import (
-    RequestError, validate_reaxle_overrides, validate_review_bounds,
+    ConfigError, RequestError, validate_axle_settings, validate_reaxle_overrides,
+    validate_review_bounds,
 )
 
 router = APIRouter(prefix="/api/tasks", tags=["axles"])
@@ -71,6 +72,20 @@ async def reaxle_task(task_id: str, payload: ReaxlePayload):
     try:
         overrides = validate_reaxle_overrides(payload.model_dump())
     except RequestError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+    # F08：只验补丁会放过"99999 < 当前 3600"这类矛盾；必须合并当前完整配置再验
+    cfg = load_config(validate=False)
+    merged = dict(cfg.axle)
+    for key in ("target_min_seconds", "target_max_seconds"):
+        if key in overrides:
+            merged[key] = overrides[key]
+    if overrides.get("fine_mode"):
+        merged["window_seconds"] = max(120, int(merged.get("window_seconds", 600)) // 2)
+        merged["overlap_seconds"] = max(30, int(merged.get("overlap_seconds", 60)) // 2)
+    try:
+        validate_axle_settings(merged)
+    except ConfigError as exc:
         raise HTTPException(400, str(exc)) from exc
 
     from ..workers.task_runner import start_reaxle

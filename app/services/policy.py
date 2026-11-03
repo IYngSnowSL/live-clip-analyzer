@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 LOOPBACK_NAMES = {"localhost", "localhost.localdomain", "ip6-localhost"}
 ALLOWED_SCHEMES = {"http", "https"}
 AUTH_MODES = {"inherit", "none", "bearer"}
+KNOWN_MODES = {"strict_local", "allow_remote"}
 
 
 class PolicyViolation(RuntimeError):
@@ -84,7 +85,13 @@ class InferencePolicy:
 
     def __init__(self, cfg, *, mode: str | None = None):
         self.cfg = cfg
-        self.mode = str(mode or _cfg_get(cfg, "inference.mode", "strict_local") or "strict_local")
+        raw_mode = str(mode or _cfg_get(cfg, "inference.mode", "strict_local") or "strict_local")
+        self.mode = raw_mode.strip()
+        # F04：未知模式必须拒绝（旧实现把 strict_lcoal 这类拼写错误当成"允许远端"）
+        if self.mode not in KNOWN_MODES:
+            raise PolicyViolation(
+                f"未知的 inference.mode: {raw_mode!r}，只接受 {sorted(KNOWN_MODES)}；"
+                "拼写错误不会自动退化为允许远端")
         self.strict = self.mode == "strict_local"
         self.use_system_proxy = not self.strict
         self.follow_redirects = False  # 任何模式下都不跟随重定向（防借重定向绕过边界）
@@ -146,9 +153,11 @@ class InferencePolicy:
         if mode == "bearer":
             if key:
                 return _with_auth(target, True, "auth_mode=bearer：使用端点专用密钥")
-            if gkey:
-                return _with_auth(target, True, "auth_mode=bearer：使用全局密钥")
-            return _with_auth(target, False, "auth_mode=bearer 但未配置任何密钥")
+            if not self.strict and gkey:
+                return _with_auth(target, True, "auth_mode=bearer：allow_remote 下回退全局密钥")
+            # 严格本地的 bearer 只接受端点专用凭据，绝不拿云端密钥补齐（F04）
+            return _with_auth(target, False,
+                              "auth_mode=bearer 但未配置端点专用密钥（严格本地不回退全局密钥）")
         if key:
             return _with_auth(target, True, "inherit：使用端点专用密钥")
         if self.strict and target.loopback:

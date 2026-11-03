@@ -178,7 +178,7 @@ def mark_interrupted_tasks() -> int:
 
 AXLE_FIELDS = [
     "task_id", "axle_index", "start", "end", "title", "reason", "score",
-    "danmaku_peaks",
+    "danmaku_peaks", "quotes", "evidence_ok",
 ]
 
 
@@ -211,6 +211,14 @@ def _parse_axle(row) -> dict[str, Any]:
             d["danmaku_peaks"] = []
     else:
         d["danmaku_peaks"] = []
+    if d.get("quotes"):
+        try:
+            d["quotes"] = json.loads(d["quotes"])
+        except (TypeError, ValueError):
+            d["quotes"] = []
+    else:
+        d["quotes"] = []
+    d["evidence_ok"] = bool(d.get("evidence_ok", 1))
     return d
 
 
