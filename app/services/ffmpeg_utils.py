@@ -16,6 +16,8 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from .identity import source_identity
+
 MANIFEST_NAME = "audio_manifest.json"
 MANIFEST_VERSION = 1
 TAIL_EPSILON = 0.05  # 尾块小于这个值视为浮点误差，不再生成
@@ -184,6 +186,20 @@ async def extract_audio_chunks(src: str | Path, out_dir: str | Path,
     """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    target_manifest = Path(manifest_path) if manifest_path else out_dir / MANIFEST_NAME
+    # V05：素材换了（大小/mtime/首尾指纹变了）就必须作废旧的分块与整段音频
+    source = source_identity(src)
+    previous = load_manifest(target_manifest)
+    if previous and _manifest_source(previous) != source:
+        removed = 0
+        for stale in list(out_dir.glob("chunk_*.mp3")) + [out_dir / "full.mp3"]:
+            try:
+                if stale.exists():
+                    stale.unlink()
+                    removed += 1
+            except OSError:
+                pass
+        print(f"[ffmpeg] 源素材身份变化，已作废 {removed} 个旧音频文件")
     info = await ffprobe_info(src)
     duration = float(info.get("duration") or 0)
     if duration <= 0:
@@ -235,13 +251,21 @@ async def extract_audio_chunks(src: str | Path, out_dir: str | Path,
     manifest = {
         "version": MANIFEST_VERSION,
         "source": str(src),
+        "source_identity": source,
         "duration": round(duration, 3),
         "chunk_seconds": chunk_seconds,
         "chunks": chunks,
     }
-    target = Path(manifest_path) if manifest_path else out_dir / MANIFEST_NAME
-    _atomic_write_json(target, manifest)
+    _atomic_write_json(target_manifest, manifest)
     return manifest
+
+
+def _manifest_source(manifest: dict) -> dict:
+    """兼容旧清单：没有 source_identity 时按路径/大小视为未知。"""
+    ident = manifest.get("source_identity")
+    if isinstance(ident, dict):
+        return ident
+    return {"status": "unknown", "path": str(manifest.get("source") or "")}
 
 
 def load_manifest(path: str | Path) -> dict | None:

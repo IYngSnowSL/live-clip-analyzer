@@ -172,6 +172,11 @@ def _finalize_status(task_id: str, coverage, axle_count: int,
     return "done"
 
 
+def _asr_cache_incomplete(stage) -> bool:
+    """V04：缓存里有失败/未处理块就不能直接复用，先补跑。"""
+    return bool(stage and (getattr(stage, "failed", None) or getattr(stage, "pending", None)))
+
+
 def _load_asr_cache(tdir: Path, expected_digest: str) -> tuple[list[dict] | None, StageCoverage | None]:
     """ASR 缓存必须身份一致才复用（F06）。"""
     meta = read_json(tdir / "asr_meta.json")
@@ -249,7 +254,13 @@ async def _run_task(task_id: str, cfg, task) -> None:
         # 转写身份（F06）
         asr_meta = asr_identity(cfg, source, manifest, __version__)
         asr_segments, asr_stage = _load_asr_cache(tdir, asr_meta["digest"])
-        if asr_segments:
+        # V04：缓存里有失败/未处理块就先补跑（本地 --skip 只补缺失块），
+        # 不能"有缓存就直接复用"把缺口带到最后
+        asr_incomplete = _asr_cache_incomplete(asr_stage)
+        if asr_incomplete:
+            update_task(task_id, progress=32, stage="asr",
+                        message=f"转写缓存有 {len(asr_stage.failed)} 个失败块，补跑缺失部分…")
+        if asr_segments and not asr_incomplete:
             update_task(task_id, progress=50,
                         message=f"ASR 复用缓存（身份一致），共 {len(asr_segments)} 句")
         else:

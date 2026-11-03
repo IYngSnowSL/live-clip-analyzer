@@ -321,7 +321,10 @@ def validate_points(payload: Any, *, block_ids: Iterable[int],
             str(item.get("reason") or ""), allowed_ids=allowed_for_point, tag=tag)
         warnings.extend(reason_warnings)
 
-        evidence_ok = not all_quotes_invalid
+        # V09：完全没有 quotes 也意味着"证据未核实"，不能当成已验证
+        if not quotes:
+            warnings.append(f"{tag} 缺少可核实原话证据（evidence_ok=false）")
+        evidence_ok = bool(quotes) and not all_quotes_invalid
         out.append({
             "start": round(start, 2),
             "end": round(end, 2),

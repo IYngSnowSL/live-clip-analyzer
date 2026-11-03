@@ -76,6 +76,8 @@ def asr_identity(cfg, source: dict, manifest: dict | None, app_version: str = ""
         "vad": float(getattr(asr_cfg, "local_vad_threshold", 0.4) or 0.4),
         "hotwords": str(getattr(asr_cfg, "local_hotwords", "") or ""),
         "chunk_seconds": int(getattr(asr_cfg, "chunk_seconds", 1800) or 1800),
+        # V06：字幕宽度会改变断句结果，必须进身份
+        "subtitle_max_chars": int(getattr(asr_cfg, "subtitle_max_chars", 30) or 30),
         "chunks": [[c.get("name"), c.get("src_start"), c.get("src_end")]
                    for c in (manifest or {}).get("chunks") or []],
     }
@@ -85,10 +87,16 @@ def asr_identity(cfg, source: dict, manifest: dict | None, app_version: str = ""
 def llm_identity(cfg, asr_meta: dict, axle_cfg, prompt_version: str,
                  app_version: str = "") -> dict:
     ai = getattr(cfg, "ai", None)
+    # V06：用**生效**端点（endpoints.llm 可覆盖全局），否则改端点不会让缓存失效
+    eps = getattr(ai, "endpoints", None)
+    eps = eps if isinstance(eps, dict) else {}
+    ep = eps.get("llm") if isinstance(eps.get("llm"), dict) else {}
+    ep = ep or {}
+    effective_base = str(ep.get("base_url") or "") or str(getattr(ai, "base_url", "") or "")
     payload = {
         "asr": (asr_meta or {}).get("digest"),
         "app_version": app_version,
-        "base_url": str(getattr(ai, "base_url", "") or ""),
+        "base_url": effective_base,
         "llm_model": str(getattr(ai, "llm_model", "") or ""),
         "prompt_version": prompt_version,
         "window_seconds": int(getattr(axle_cfg, "window_seconds", 600) or 600),

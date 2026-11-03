@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import asyncio
+import math
 import re
 from itertools import zip_longest
 
@@ -33,6 +34,7 @@ from .llm_schema import (
     PARSE_PROTOCOL_INVALID,
     build_window_block,
     estimate_tokens,
+    format_line,
     format_ts as fmt_ts,
     index_segments,
     validate_points,
@@ -117,6 +119,43 @@ def plan_blocks(sentences: list[dict], axle_cfg) -> list[dict]:
     return blocks
 
 
+def _explode_oversized(sentences: list[dict], axle_cfg) -> tuple[list[dict], int]:
+    """V14：单句就超出请求预算时，按字符细分成多个子句（时间按比例插值）。
+
+    宁可多发几个短请求，也不能构造一个必然超出上下文的请求；
+    细分后重新编号，保证 ID 稳定（预算进 llm_identity，所以缓存不会串）。
+    """
+    budget = int(getattr(axle_cfg, "prompt_token_budget", 6000) or 6000)
+    room = max(64, budget - _fixed_token_cost(axle_cfg))
+    out: list[dict] = []
+    split_count = 0
+    for seg in sentences:
+        cost = estimate_tokens(format_line(seg)) + 1
+        if cost <= room:
+            out.append(dict(seg))
+            continue
+        parts = max(2, int(math.ceil(cost / float(room))))
+        text = str(seg.get("text") or "")
+        total = len(text)
+        dur = float(seg["end"]) - float(seg["start"])
+        for k in range(parts):
+            a = int(total * k / parts)
+            b = int(total * (k + 1) / parts)
+            if b <= a:
+                continue
+            out.append({
+                "id": 0,
+                "start": float(seg["start"]) + dur * k / parts,
+                "end": float(seg["start"]) + dur * (k + 1) / parts,
+                "text": text[a:b],
+                "synthetic": True,
+            })
+            split_count += 1
+    for idx, seg in enumerate(out, 1):
+        seg["id"] = idx
+    return out, split_count
+
+
 async def find_points(client, sentences: list[dict], axle_cfg, task_id: str = "",
                       gpu_serial: bool = True, text_concurrency: int = 1,
                       runtime=None, profile: dict | None = None,
@@ -140,6 +179,14 @@ async def find_points(client, sentences: list[dict], axle_cfg, task_id: str = ""
 
     parallel = max(1, min(int(text_concurrency or 1), int(getattr(client, "concurrency", 1) or 1)))
     sem = asyncio.Semaphore(parallel)
+    save_lock = asyncio.Lock()
+
+    async def _persist_ledger() -> None:
+        """V08：每完成一个块就落盘，取消/重启不会丢掉已成功的块。"""
+        if ledger is None:
+            return
+        async with save_lock:
+            await asyncio.to_thread(ledger.save)
     results: dict[str, dict] = {}
     warnings: list[str] = []
     collected: list[list[dict]] = []
@@ -209,6 +256,10 @@ async def find_points(client, sentences: list[dict], axle_cfg, task_id: str = ""
         if outcome == PARSE_EMPTY:
             results[key] = {"status": STATUS_SUCCESS_EMPTY}
             warnings.extend(tag + w for w in block_warnings[:10])
+            if ledger is not None:
+                ledger.put(signature, {"status": STATUS_SUCCESS_EMPTY,
+                                       "result": results[key], "points": []})
+                await _persist_ledger()
             return
         if outcome == PARSE_ALL_INVALID:
             results[key] = {"status": STATUS_DEGRADED,
@@ -228,10 +279,11 @@ async def find_points(client, sentences: list[dict], axle_cfg, task_id: str = ""
             results[key] = {"status": status, "error": "部分条目被丢弃"}
         else:
             results[key] = {"status": status}
-        if ledger is not None and status == STATUS_SUCCESS_POINTS:
-            # 只把"干净成功"的块写进可复用账本；降级块下次应重算
+        if ledger is not None and status in (STATUS_SUCCESS_POINTS, STATUS_SUCCESS_EMPTY):
+            # V07：合法空结果同样可复用；只把"干净成功"的块写进账本（降级块要重算）
             ledger.put(signature, {"status": status, "result": results[key],
                                    "points": points})
+            await _persist_ledger()
 
     async with stage_scope("llm", task_id, enabled=gpu_serial,
                            runtime=runtime, profile=profile):
@@ -326,6 +378,27 @@ def _split_span(start: float, end: float, target_max: float, target_min: float,
     return pieces
 
 
+_REASON_REF = re.compile(r"\[(\d{1,7})\]")
+
+
+def _rebuild_reason(reason: str, start: float, end: float,
+                    sentences: list[dict] | None) -> str:
+    """V10：拆分后只保留落在本片段内的句子引用，越界引用直接摘掉。"""
+    allowed = set()
+    for seg in sentences or []:
+        # 句子条目可能只有 start（测试/外部调用），缺失时按 start 处理，不能因此崩
+        seg_start = float(seg.get("start", 0.0))
+        seg_end = float(seg.get("end", seg_start))
+        if seg_start >= start - 0.01 and seg_end <= end + 0.01:
+            sid = seg.get("id")
+            if isinstance(sid, int):
+                allowed.add(sid)
+    cleaned = _REASON_REF.sub(
+        lambda m: m.group(0) if int(m.group(1)) in allowed else "", reason or "")
+    cleaned = re.sub(r"[ \t]{2,}", " ", cleaned).strip(" ，,;；")
+    return cleaned
+
+
 def _filter_quotes(quotes: list[dict] | None, start: float, end: float) -> list[dict]:
     out = []
     for q in quotes or []:
@@ -381,7 +454,8 @@ def merge_points(points: list[dict], axle_cfg,
                 piece = _with_part_labels(p, idx, len(pieces))
                 piece["start"], piece["end"] = round(s, 2), round(e, 2)
                 piece["quotes"] = _filter_quotes(p.get("quotes"), s, e)
-                piece["evidence_ok"] = bool(piece["quotes"]) or not p.get("quotes")
+                piece["reason"] = _rebuild_reason(p.get("reason"), s, e, sentences)                     or (piece.get("title") or "（本片段无可核实引用）")
+                piece["evidence_ok"] = bool(piece["quotes"])
                 axles.append(piece)
         elif dur >= min_axle:
             axles.append({**p, "start": round(span_start, 2), "end": round(span_end, 2)})
@@ -475,7 +549,9 @@ def recheck_lengths(axles: list[dict], axle_cfg,
             for s, e in pieces:
                 if e - s >= min_axle:
                     out.append({**a, "start": round(s, 2), "end": round(e, 2),
-                                "quotes": _filter_quotes(a.get("quotes"), s, e)})
+                                "quotes": _filter_quotes(a.get("quotes"), s, e),
+                                "reason": _rebuild_reason(a.get("reason"), s, e, sentences)
+                                or (a.get("title") or "")})
         else:
             out.append({**a, "start": round(start, 2), "end": round(end, 2)})
     return out
@@ -489,6 +565,7 @@ async def build_axles(client, video_path, asr_segments: list[dict], axle_cfg,
                       profile: dict | None = None, ledger=None,
                       model_name: str = "") -> tuple[list[dict], dict]:
     sentences = index_segments(asr_segments)
+    sentences, oversized_splits = _explode_oversized(sentences, axle_cfg) if sentences else ([], 0)
     meta: dict = {
         "sentences": len(sentences),
         "points": 0,
@@ -496,7 +573,11 @@ async def build_axles(client, video_path, asr_segments: list[dict], axle_cfg,
         "warnings": [],
         "prompt_version": PROMPT_VERSION,
         "coarse_timestamps": False,
+        "oversized_sentences_split": oversized_splits,
     }
+    if oversized_splits:
+        meta["warnings"].append(
+            f"有 {oversized_splits} 个子句由超长单句细分而来（避免单请求超出上下文）")
     if not sentences:
         meta["warnings"].append("ASR 结果为空或时间戳非法，无法打轴")
         return [], meta

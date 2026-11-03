@@ -447,21 +447,61 @@ class AIClient:
                     result["error"] = "生成内容不是可解析 JSON: " + str(exc)[:160]
                     return result
             points = parsed.get("points") if isinstance(parsed, dict) else None
-            result["json_ok"] = isinstance(points, list) and bool(points)
-            if result["json_ok"]:
-                first = points[0] if isinstance(points[0], dict) else {}
+            schema_ok, schema_detail = _validate_probe_points(points)
+            result["json_ok"] = schema_ok
+            result["schema_detail"] = schema_detail
+            if schema_ok:
+                first = points[0]
                 result["json_sample"] = {
                     "start": first.get("start"), "end": first.get("end"),
                     "title": str(first.get("title") or "")[:40],
                     "score": first.get("score"),
                 }
-                result["verified_capabilities"] = ["chat_completions", "json_output"]
+                result["verified_capabilities"] = ["chat_completions", "json_output", "task_schema"]
+            # V11：响应里的模型身份必须与选定模型一致（有些本地服务会悄悄换模型）
+            response_model = str(response.get("model") or "")
+            same_model = _same_model(response_model, selected)
+            result["identity_ok"] = same_model
+            if not same_model:
+                result["error"] = ("响应模型与配置不一致：配置 "
+                                   f"{selected!r} / 响应 {response_model!r}")
             result["capability"] = "verified_generation"
-            result["ok"] = bool(result.get("json_ok"))
+            result["ok"] = bool(result.get("json_ok") and same_model)
         except AIError as exc:
             result["error"] = str(exc)
             result["latency_seconds"] = round(time.monotonic() - started, 2)
         return result
+
+def _same_model(a: str, b: str) -> bool:
+    """比较模型身份：忽略大小写与 :tag 后缀；任一为空视为无法确认。"""
+    left = str(a or "").strip().lower()
+    right = str(b or "").strip().lower()
+    if not left or not right:
+        return False
+    if left == right:
+        return True
+    return left.split(":")[0] == right.split(":")[0]
+
+
+def _validate_probe_points(points) -> tuple[bool, str]:
+    """探测用的最小 schema 校验：必须是数组，且含有 start/end 或 id 与数值分数。"""
+    if not isinstance(points, list) or not points:
+        return False, "points 不是非空数组"
+    for idx, item in enumerate(points):
+        if not isinstance(item, dict):
+            return False, f"points[{idx}] 不是对象"
+        has_time = item.get("start") is not None and item.get("end") is not None
+        has_id = item.get("start_id") is not None and item.get("end_id") is not None
+        if not (has_time or has_id):
+            return False, f"points[{idx}] 缺少 start/end 或 start_id/end_id"
+        try:
+            score = float(item.get("score"))
+        except (TypeError, ValueError):
+            return False, f"points[{idx}] 的 score 不是数值"
+        if not (0 <= score <= 10):
+            return False, f"points[{idx}] 的 score 越界"
+    return True, "ok"
+
 
 def _config_revision(cfg) -> str:
     """探测结果绑定的配置版本：设置变化后旧结论自动失效（F07）。"""

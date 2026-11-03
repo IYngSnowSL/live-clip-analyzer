@@ -79,6 +79,14 @@ class GpuStageCoordinator:
             raise
         self._waiters = max(0, self._waiters - 1)
         wait_seconds = time.monotonic() - waited_from
+        # V01：排队期间别的阶段可能释放失败；拿到锁之后必须**再检查一次**，
+        # 否则排队的 ASR 会绕过"卸载未确认"的阻断。
+        if self._release_failure and not force and stage not in ("export",):
+            self._lock.release()
+            _ACTIVE.reset(token)
+            raise StageBlocked(
+                "上一个阶段未能确认释放模型/显存：" + self._release_failure +
+                "；排队中的阶段同样被阻止（或显式 force 覆盖）")
         self._current = stage
         self._task_id = task_id or ""
         self._acquired_at = time.monotonic()

@@ -361,6 +361,19 @@ def refine_segments(segments, max_chars: int = 30) -> list[dict]:
     return out
 
 
+def classify_chunks(planned: list[Path], results: dict,
+                    missing: list[Path]) -> dict[str, str]:
+    """块状态分类：缺失文件与"没有输出"都是失败；输出为空列表是成功（V12/V13）。"""
+    missing_names = {fp.name for fp in missing}
+    failures = {name: "音频块文件不存在（未生成或被清理）" for name in missing_names}
+    for fp in planned:
+        if fp.name in missing_names:
+            continue
+        if fp not in results:
+            failures[fp.name] = "转写无输出（程序失败或输出缺失）"
+    return failures
+
+
 def _infer_manifest(chunks_dir: Path, files: list[Path]) -> dict:
     """没有清单时的兜底：按探测时长累加估算坐标（可能漂移，会打印警告）。"""
     print("[local-asr] 未找到 audio_manifest.json，回退到按块时长累加估算偏移（可能有偏差）")
@@ -387,15 +400,18 @@ async def transcribe_chunks_local(chunks_dir: str | Path, cfg, manifest: dict | 
     chunks_dir = Path(chunks_dir)
     chunks = list((manifest or {}).get("chunks") or [])
     if chunks:
-        files = [chunks_dir / str(c.get("name")) for c in chunks]
-        files = [fp for fp in files if fp.exists()]
+        planned = [chunks_dir / str(c.get("name")) for c in chunks]
     else:
-        files = sorted(chunks_dir.glob("chunk_*.mp3")) or sorted(chunks_dir.glob("*.mp3"))
+        planned = sorted(chunks_dir.glob("chunk_*.mp3")) or sorted(chunks_dir.glob("*.mp3"))
+        if not planned:
+            raise FileNotFoundError(f"未找到音频块: {chunks_dir}")
+        manifest = await asyncio.to_thread(_infer_manifest, chunks_dir, planned)
+        chunks = list(manifest.get("chunks") or [])
+    # V13：计划内的文件缺失必须记成失败，不能悄悄让覆盖率变成 100%
+    missing = [fp for fp in planned if not fp.exists()]
+    files = [fp for fp in planned if fp.exists()]
     if not files:
         raise FileNotFoundError(f"未找到音频块: {chunks_dir}")
-    if not chunks:
-        manifest = await asyncio.to_thread(_infer_manifest, chunks_dir, files)
-        chunks = list(manifest.get("chunks") or [])
 
     bin_path = await asyncio.to_thread(_find_whisper_bin, cfg)
     model_path = str(getattr(cfg.asr, "local_model_path", "") or "")
@@ -446,14 +462,13 @@ async def transcribe_chunks_local(chunks_dir: str | Path, cfg, manifest: dict | 
     # 按清单顺序拼接，偏移取源媒体坐标（R07）
     by_name = {c.get("name"): c for c in chunks}
     all_segments: list[dict] = []
-    failed: dict[str, str] = {}
+    failed = classify_chunks(planned, results, missing)
     for fp in files:
+        if fp.name in failed:
+            continue
         chunk = by_name.get(fp.name) or {}
         offset = float(chunk.get("src_start") or 0.0)
-        parsed = results.get(fp)
-        if not parsed:
-            failed[fp.name] = "转写无输出（程序失败或该块为空）"
-            continue
+        parsed = results.get(fp) or []
         refined = refine_segments(_to_seg_objects(parsed), max_chars)
         for s in refined:
             all_segments.append({

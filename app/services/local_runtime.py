@@ -48,6 +48,25 @@ class LocalTextRuntime:
         return {"cancelled": False, "detail": "该运行时不支持取消服务端任务"}
 
 
+class UnavailableRuntime(LocalTextRuntime):
+    """运行时目标被策略拒绝或无法解析：用"准备失败"把它显式暴露出来（V03）。"""
+
+    name = "unavailable"
+    manages_residency = True
+
+    def __init__(self, detail: str):
+        self.detail = str(detail or "运行时目标不可用")
+
+    async def inspect(self) -> dict:
+        return {"runtime": self.name, "resident": "unknown", "detail": self.detail}
+
+    async def prepare(self, profile: dict) -> dict:
+        return {"ok": False, "detail": "运行时目标不可用：" + self.detail}
+
+    async def release(self, reason: str) -> dict:
+        return {"released": True, "detail": "没有启动任何推理服务"}
+
+
 class NoopRuntime(LocalTextRuntime):
     """外部服务且不做任何管理：明确标注无法确认资源释放。"""
 
@@ -129,7 +148,12 @@ class OllamaRuntime(ExternalRuntime):
             return {"released": False, "detail": f"{type(exc).__name__}: {exc}"}
         # 卸载必须确认：再看一次 /api/ps
         state = await self.inspect()
-        released = self.model not in (state.get("models") or [])
+        resident = str(state.get("resident") or "unknown")
+        if resident == "unknown":
+            # V02：查不到不等于释放了（503/网络错误都落在这里）
+            return {"released": False, "reason": reason, "state": state,
+                    "detail": "无法确认驻留状态：" + str(state.get("detail") or "")}
+        released = resident == "absent" and self.model not in (state.get("models") or [])
         return {"released": released, "reason": reason, "state": state,
                 "detail": "" if released else "卸载后模型仍在驻留列表中"}
 
@@ -224,16 +248,42 @@ class ManagedProcessRuntime(LocalTextRuntime):
 KNOWN_RUNTIMES = {"none", "external", "ollama", "managed"}
 
 
+def _effective_llm_target(cfg) -> tuple[str, str]:
+    """解析 LLM 端点的**生效**地址（含 endpoints.llm 覆盖），并过一遍策略（V03）。
+
+    运行时适配器只允许访问这里返回的地址；非回环在严格模式下会被拒绝，
+    不再像旧实现那样直接用全局 ai.base_url 去请求 /api/ps。
+    """
+    policy = InferencePolicy(cfg)
+    ai = getattr(cfg, "ai", None)
+    eps = getattr(ai, "endpoints", None)
+    eps = eps if isinstance(eps, dict) else {}
+    ep = eps.get("llm") if isinstance(eps.get("llm"), dict) else {}
+    ep = ep or {}
+    base = str(ep.get("base_url") or "") or str(getattr(ai, "base_url", "") or "")
+    target = policy.resolve_target(
+        "llm", base,
+        str(ep.get("api_key") or ""),
+        str(ep.get("auth_mode") or ""),
+        str(getattr(ai, "api_key", "") or ""),
+        str(getattr(ai, "auth_mode", "inherit") or "inherit"),
+    )
+    return target.base_url, str(getattr(ai, "llm_model", "") or "")
+
+
 def build_runtime(cfg) -> LocalTextRuntime:
     """按配置构造运行时适配器。未知取值直接报错（fail closed）。"""
     mode = str(getattr(getattr(cfg, "inference", None), "runtime", "external") or "external")
     mode = mode.strip().lower()
     if mode not in KNOWN_RUNTIMES:
         raise RuntimeError_(f"未知的 inference.runtime: {mode!r}，只接受 {sorted(KNOWN_RUNTIMES)}")
-    base = str(getattr(cfg.ai, "base_url", "") or "")
-    model = str(getattr(cfg.ai, "llm_model", "") or "")
     if mode == "none":
         return NoopRuntime()
+    try:
+        base, model = _effective_llm_target(cfg)
+    except PolicyViolation as exc:
+        # 非回环/非法端点：绝不发请求，用"准备失败"暴露出来
+        return UnavailableRuntime(str(exc))
     if mode == "external":
         return ExternalRuntime(base)
     if mode == "ollama":
