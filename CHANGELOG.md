@@ -33,8 +33,12 @@
 
 - Qwen3.5-4B-Q4_K_M.gguf（2,740,937,888 字节）已从 ModelScope 镜像下载完成，
   **SHA-256 与任务书固定值一致**（`00fe7986…11a4`）
-- **运行时仍未安装**：GitHub 资产约 0.04 MB/s、PyPI 安装 cmake 超时、无 Windows 预编译 wheel，
+- **运行时仍未安装**：GitHub 资产约 0.04–0.35 MB/s 且频繁断连（24.6 MB 的 CPU 包多次重试
+  仍未拼成完整 zip）、PyPI 安装 cmake 超时、无 Windows 预编译 wheel，
   因此权重暂时无法加载，T07 的文本模型验收、T08、T09 仍未开始
+- 新增 `tools/fetch_runtime.py`（分块下载 + zip 完整性校验 + 解压），
+  以及 `tests/manual/real_llm_e2e.py`（把 llama-server 作为 managed 子进程、
+  跑完检查端口确实关闭），网络恢复后可直接复跑
 
 
 ## v0.6.3 — 前端异步归属（R12/R13）与覆盖率面板验收
