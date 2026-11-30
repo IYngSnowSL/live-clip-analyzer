@@ -9,7 +9,7 @@
 - VAD：exe 内置 Silero VAD（--vad_filter，阈值 0.4 可配，静音切分 500ms）
 - 热词：--hotwords 专名/梗词增强（local_hotwords 配置，空格分隔）
 - 精细化：exe 输出 JSON（词级时间戳）→ 本项目 refine_segments 卡卡式断句
-- 容错：强制 CUDA（默认），失败重试（含显存预检等待），最后一次降级为非 batched；
+- 容错：按当前空闲显存挑选 CUDA 批处理与精度。CPU 回退可单独启用；
   可选 local_fallback_cpu 回退 CPU；串行锁防止多任务同时抢单 GPU
 
 本轮修复：
@@ -40,7 +40,7 @@ _DEFAULT_BIN_CANDIDATES = [
 ]
 
 _CACHE_FINGERPRINT = ".asr_fingerprint.json"
-_CACHE_VERSION = 2
+_CACHE_VERSION = 3
 
 
 def _find_whisper_bin(cfg) -> str:
@@ -127,19 +127,6 @@ async def _run_exe(cmd: list[str], timeout: float = 14400) -> tuple[bytes, bytes
     return stdout, stderr
 
 
-async def _wait_for_vram(need_mb: int, max_wait: int = 600) -> None:
-    """在**持有阶段锁之后**等待显存，避免预检结果过期（F05）。"""
-    waited = 0
-    while waited < max_wait:
-        free = await _free_vram_mb()
-        if free is None or free >= need_mb:
-            return
-        print(f"[local-asr] 空闲显存不足（{free}MB < 需约 {need_mb}MB），"
-              f"等待释放… 已等 {waited}s", flush=True)
-        await asyncio.sleep(15)
-        waited += 15
-
-
 async def _free_vram_mb() -> int | None:
     """查询 GPU 空闲显存（MB）；nvidia-smi 不可用时返回 None（跳过预检）。"""
     try:
@@ -162,9 +149,22 @@ def _vram_need_mb(compute: str, batched: bool) -> int:
     return base + 800 if batched else base
 
 
+def cuda_profiles(compute: str, batched: bool, free_mb: int | None) -> list[tuple[str, bool]]:
+    modes = [compute]
+    if compute in ("default", "auto"):
+        modes.append("int8_float16")
+    profiles = [(mode, batch) for mode in modes for batch in ((True, False) if batched else (False,))]
+    if free_mb is None:
+        return profiles
+    fitting = [profile for profile in profiles if _vram_need_mb(*profile) <= free_mb]
+    return fitting or [min(profiles, key=lambda profile: _vram_need_mb(*profile))]
+
+
 def _parse_json_result(json_text: str) -> tuple[list[dict], str]:
     """解析独立程序的 JSON 输出 → (段落列表, 检测到的语言)。"""
     data = json.loads(json_text)
+    if not isinstance(data, dict) or not isinstance(data.get("segments"), list):
+        raise ValueError("转写结果缺少 segments 数组")
     language = str(data.get("language") or "")
     out: list[dict] = []
     for seg in data.get("segments") or []:
@@ -194,12 +194,14 @@ def _collect_results(chunk_files: list[Path], results: dict) -> None:
             print(f"[local-asr] {fp.name} 语言={language or '未知'}，段落 {len(parsed)} 个")
         except Exception as exc:  # noqa: BLE001
             print(f"[local-asr] {fp.name} 输出解析失败: {exc}")
+            out_json.unlink(missing_ok=True)
 
 
 def cache_fingerprint(cfg, manifest: dict) -> str:
     """缓存指纹：模型/参数/版本/块清单任一变化就作废旧 JSON。"""
     payload = {
         "cache_version": _CACHE_VERSION,
+        "source": manifest.get("source_identity"),
         "model": str(getattr(cfg.asr, "local_model_path", "") or ""),
         "device": str(getattr(cfg.asr, "local_device", "") or ""),
         "compute": str(getattr(cfg.asr, "local_compute_type", "") or ""),
@@ -240,28 +242,27 @@ def _prepare_cache(chunks_dir: Path, fingerprint: str) -> None:
             pass
 
 
-async def _batch_transcribe(chunk_files: list[Path], make_cmd,
-                            variants: list, need_mb: int | None,
+async def _batch_transcribe(chunk_files: list[Path], make_cmd, device: str,
+                            compute: str, batched: bool,
                             task_id: str = "", gpu_serial: bool = True) -> dict:
-    """批量转写：按变体依次尝试，每次 --skip 只补跑缺失输出的块。"""
+    """按显存选择批量配置，重试只补跑缺失输出的块。"""
     results: dict = {}
-    for attempt, variant in enumerate(variants, 1):
-        cmd = make_cmd(variant) + ["--skip"]
-        try:
-            # 全局 GPU 阶段锁：跨任务的 ASR 串行（S2）
-            async with stage_scope("asr", task_id, enabled=gpu_serial):
-                # F05：显存预检必须在拿到阶段锁之后；等待期间显存可能已被占用
-                if need_mb is not None:
-                    await _wait_for_vram(need_mb)
-                await _run_exe(cmd)
-        except RuntimeError as exc:
-            print(f"[local-asr] 批量转写第 {attempt} 次失败:\n{exc}")
-        _collect_results(chunk_files, results)
-        missing = [fp.name for fp in chunk_files if fp not in results]
-        if not missing:
-            break
-        if attempt < len(variants):
-            print(f"[local-asr] 还缺 {len(missing)} 块，继续重试（--skip 仅补缺失）…")
+    await asyncio.to_thread(_collect_results, chunk_files, results)
+    if len(results) == len(chunk_files):
+        return results
+    async with stage_scope("asr", task_id, enabled=gpu_serial):
+        free_mb = await _free_vram_mb() if device == "cuda" else None
+        variants = (cuda_profiles(compute, batched, free_mb) if device == "cuda"
+                    else [(compute, False)])
+        for actual_compute, use_batched in variants:
+            print(f"[local-asr] {device} / {actual_compute}，批处理={use_batched}，空闲显存={free_mb} MB")
+            try:
+                await _run_exe(make_cmd(device, actual_compute, use_batched) + ["--skip"])
+            except (RuntimeError, TimeoutError) as exc:
+                print(f"[local-asr] 转写失败: {exc}")
+            await asyncio.to_thread(_collect_results, chunk_files, results)
+            if len(results) == len(chunk_files):
+                break
     missing = [fp.name for fp in chunk_files if fp not in results]
     if missing:
         print(f"[local-asr] 批量转写结束，仍缺失块: {missing}")
@@ -402,7 +403,8 @@ async def transcribe_chunks_local(chunks_dir: str | Path, cfg, manifest: dict | 
     if chunks:
         planned = [chunks_dir / str(c.get("name")) for c in chunks]
     else:
-        planned = sorted(chunks_dir.glob("chunk_*.mp3")) or sorted(chunks_dir.glob("*.mp3"))
+        planned = (sorted(chunks_dir.glob("chunk_*.wav")) or sorted(chunks_dir.glob("chunk_*.mp3"))
+                   or sorted(chunks_dir.glob("*.wav")) or sorted(chunks_dir.glob("*.mp3")))
         if not planned:
             raise FileNotFoundError(f"未找到音频块: {chunks_dir}")
         manifest = await asyncio.to_thread(_infer_manifest, chunks_dir, planned)
@@ -435,28 +437,26 @@ async def transcribe_chunks_local(chunks_dir: str | Path, cfg, manifest: dict | 
     fingerprint = cache_fingerprint(cfg, manifest)
     await asyncio.to_thread(_prepare_cache, chunks_dir, fingerprint)
 
-    def make_cmd(dev: str, use_batched: bool) -> list[str]:
-        return _build_cmd(bin_path, model_path, dev, compute, threads,
+    def make_cmd(dev: str, actual_compute: str, use_batched: bool) -> list[str]:
+        return _build_cmd(bin_path, model_path, dev, actual_compute, threads,
                           vad_threshold, str(chunks_dir), use_batched, beam,
                           hotwords, chunks_dir)
 
     results: dict = {}
     if device == "cuda":
-        variants = [True, True, False] if batched else [False] * 3
         results = await _batch_transcribe(
-            files, lambda v: make_cmd("cuda", v), variants,
-            need_mb=_vram_need_mb(compute, batched),
+            files, make_cmd, "cuda", compute, batched,
             task_id=task_id, gpu_serial=gpu_serial)
         if len(results) < len(files) and fallback_cpu:
             print("[local-asr] CUDA 多次失败，按配置回退 CPU 补跑缺失块…")
             cpu_results = await _batch_transcribe(
-                files, lambda _v: make_cmd("cpu", False), [False], need_mb=None,
+                files, make_cmd, "cpu", "int8", False,
                 task_id=task_id, gpu_serial=gpu_serial)
             for fp, parsed in cpu_results.items():
                 results.setdefault(fp, parsed)
     else:
         results = await _batch_transcribe(
-            files, lambda _v: make_cmd("cpu", False), [False], need_mb=None,
+            files, make_cmd, "cpu", compute, False,
             task_id=task_id, gpu_serial=gpu_serial)
 
     # 按清单顺序拼接，偏移取源媒体坐标（R07）

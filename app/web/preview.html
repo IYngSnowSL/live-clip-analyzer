@@ -3,68 +3,44 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>视频预览 · Live Clip Analyzer</title>
-  <style>
-    :root {
-      --bg: #f7f8fa; --surface: #ffffff; --border: #e7e9f0;
-      --text: #1a1d26; --muted: #8a919f; --primary: #4d6bfe;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
-      font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-    }
-    .topbar {
-      height: 54px; background: var(--surface); border-bottom: 1px solid var(--border);
-      display: flex; align-items: center; gap: 14px; padding: 0 18px;
-    }
-    .topbar .logo {
-      width: 30px; height: 30px; border-radius: 9px;
-      background: linear-gradient(135deg, #4d6bfe, #7b5cff);
-      display: flex; align-items: center; justify-content: center; font-size: 16px;
-    }
-    .topbar b { font-size: 14px; }
-    .topbar a { color: var(--primary); text-decoration: none; font-size: 13px; }
-    .topbar a:hover { text-decoration: underline; }
-    .wrap { max-width: 1080px; margin: 26px auto 40px; padding: 0 16px; }
-    .hint {
-      background: #eef2ff; color: var(--primary); border-radius: 10px;
-      padding: 8px 12px; font-size: 13px; margin-bottom: 14px;
-    }
-    video {
-      width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 16px;
-      border: 1px solid var(--border); box-shadow: 0 12px 32px rgba(16,24,40,.10);
-    }
-  </style>
+  <title>视频预览 · 直播切片分析</title>
+  <script>
+    try {
+      if (localStorage.getItem("lca-theme") === "dark") document.documentElement.dataset.theme = "dark";
+    } catch (_) {}
+  </script>
+  <link rel="stylesheet" href="/static/style.css" />
 </head>
 <body>
-  <div class="topbar">
-    <span class="logo">🎬</span>
-    <b>直播切片分析</b>
-    <span style="color:#8a919f;font-size:13px" id="hint">加载中…</span>
-    <a href="/">← 返回主页</a>
-  </div>
-  <main class="wrap">
-    <video id="video" controls autoplay></video>
+  <header class="app-bar">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <span><strong>直播切片分析</strong><small>LIVE CLIP ANALYZER</small></span>
+    </a>
+    <a class="btn ghost" href="/">返回工作台</a>
+  </header>
+  <main class="preview-main">
+    <h1>视频预览</h1>
+    <p id="hint" class="muted" role="status">正在加载视频…</p>
+    <video id="video" controls playsinline preload="metadata"></video>
   </main>
   <script>
-    (function () {
+    (() => {
       const params = new URLSearchParams(location.search);
       const task = params.get("task");
-      const t = Number(params.get("t") || 0);
+      const start = Math.max(0, Number(params.get("t")) || 0);
       const video = document.getElementById("video");
       const hint = document.getElementById("hint");
       if (!task) {
-        hint.textContent = "缺少 task 参数";
+        hint.textContent = "请从分析报告打开要预览的片段。";
         return;
       }
-      video.src = `/api/tasks/${task}/video`;
       video.addEventListener("loadedmetadata", () => {
-        try { video.currentTime = t; } catch (e) { /* ignore */ }
-        hint.textContent = `任务 ${task} · 已跳转到 ${t} 秒`;
-        video.play().catch(() => {});
-      });
-      video.addEventListener("error", () => { hint.textContent = "视频加载失败"; });
+        video.currentTime = Math.min(start, video.duration || start);
+        hint.textContent = start ? "已跳转到 " + start.toFixed(2) + " 秒" : "使用播放器查看录播。";
+      }, { once: true });
+      video.addEventListener("error", () => { hint.textContent = "视频暂不可用，预览可能仍在准备。"; });
+      video.src = "/api/tasks/" + encodeURIComponent(task) + "/video";
     })();
   </script>
 </body>

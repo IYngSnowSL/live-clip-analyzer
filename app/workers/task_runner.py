@@ -44,7 +44,9 @@ from ..services.local_runtime import build_runtime
 from ..services.text_convert import to_simplified
 
 _background_tasks: dict[str, asyncio.Task] = {}
+_preview_tasks: dict[str, asyncio.Task] = {}
 _task_slots = asyncio.Semaphore(4)
+_preview_slots = asyncio.Semaphore(1)
 
 TERMINAL_STATUSES = ("done", "failed", "partial")
 
@@ -93,11 +95,19 @@ def start_task(task_id: str) -> bool:
 
 
 def cancel_task(task_id: str) -> bool:
-    task = _background_tasks.get(task_id)
-    if task and not task.done():
+    active = [task for tasks in (_background_tasks, _preview_tasks)
+              if (task := tasks.get(task_id)) is not None and not task.done()]
+    for task in active:
         task.cancel()
-        return True
-    return False
+    return bool(active)
+
+
+async def stop_task(task_id: str) -> None:
+    active = [task for tasks in (_background_tasks, _preview_tasks)
+              if (task := tasks.get(task_id)) is not None and not task.done()]
+    if active:
+        cancel_task(task_id)
+        await asyncio.gather(*active, return_exceptions=True)
 
 
 def _task_dir(cfg, task_id: str) -> Path:
@@ -200,6 +210,28 @@ def _save_asr_cache(tdir: Path, segments: list[dict], stage: StageCoverage,
 
 # ---------------- 主流程 ----------------
 
+async def _prepare_preview(video_path: Path, output: Path, info: dict) -> None:
+    async with _preview_slots:
+        try:
+            report = await ff.convert_to_mp4(video_path, output, info=info)
+            print(f"[convert] 预览视频: {report['mode']}（{report['reason']}）")
+        except (OSError, RuntimeError, ValueError) as exc:
+            print(f"[convert] 预览视频准备失败: {exc}")
+
+
+def _start_preview(task_id: str, video_path: Path, output: Path, info: dict) -> None:
+    existing = _preview_tasks.get(task_id)
+    if existing and not existing.done():
+        return
+    preview = asyncio.create_task(_prepare_preview(video_path, output, info))
+    _preview_tasks[task_id] = preview
+
+    def forget(completed: asyncio.Task) -> None:
+        if _preview_tasks.get(task_id) is completed:
+            _preview_tasks.pop(task_id, None)
+
+    preview.add_done_callback(forget)
+
 async def run_task(task_id: str) -> None:
     cfg = load_config()
     task = get_task(task_id)
@@ -242,14 +274,12 @@ async def _run_task(task_id: str, cfg, task) -> None:
             and info["video_codec"] in ("h264", "vp9", "av1")
             and info["audio_codec"] in ("aac", "mp3", "opus", "")
         )
-        manifest_task = ff.extract_audio_chunks(video_path, chunks_dir,
-                                                int(cfg.asr.chunk_seconds))
-        convert_task = (asyncio.sleep(0) if skip_convert
-                        else ff.convert_to_mp4(video_path, converted_dir / "video.mp4"))
-        manifest, convert_report = await asyncio.gather(manifest_task, convert_task)
-        if convert_report and isinstance(convert_report, dict):
-            print(f"[convert] 预览视频: {convert_report.get('mode')} "
-                  f"（{convert_report.get('reason')}）")
+        engine = str(getattr(cfg.asr, "engine", "local") or "local")
+        manifest = await ff.extract_audio_chunks(
+            video_path, chunks_dir, int(cfg.asr.chunk_seconds), info=info, source=source,
+            audio_format="mp3" if engine == "api" else "wav")
+        if not skip_convert:
+            _start_preview(task_id, video_path, converted_dir / "video.mp4", info)
 
         # 转写身份（F06）
         asr_meta = asr_identity(cfg, source, manifest, __version__)
@@ -266,7 +296,6 @@ async def _run_task(task_id: str, cfg, task) -> None:
         else:
             update_task(task_id, progress=30, stage="asr", message="ASR 语音转写中…")
             ai_client = AIClient(cfg)
-            engine = str(getattr(cfg.asr, "engine", "local") or "local")
             if engine == "api":
                 asr_segments, asr_stage = await transcribe_chunks(
                     ai_client, chunks_dir, manifest, str(cfg.asr.language or ""))

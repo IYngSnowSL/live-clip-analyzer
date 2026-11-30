@@ -16,145 +16,172 @@
   <link rel="stylesheet" href="/static/style.css" />
 </head>
 <body>
-  <!-- 右上角：主题切换 + 设置 -->
-  <button id="btn-theme" class="fab-theme" title="切换深浅主题">🌙</button>
-  <button id="btn-settings" class="fab-settings" title="设置">⚙️</button>
-
-  <!-- ═══════════ 第一页：首页 ═══════════ -->
-  <div class="home" id="home">
-    <div class="home-center" id="home-center">
-    <div class="home-logo">🎬</div>
-    <h1 class="home-title">直播切片分析</h1>
-    <p class="home-sub">输入录播视频，自动打轴——找出所有值得切的内容点与精确时间</p>
-
-    <div class="input-bar">
-      <span class="input-icon">🎞️</span>
-      <input type="text" id="video_path" placeholder="视频路径，如 D:\videos\live_001.flv" required autocomplete="off" />
-      <button type="button" class="btn-browse" data-target="video_path" data-filter="video" title="浏览视频文件（可多选）">📂</button>
+  <header class="app-bar">
+    <a class="brand" href="/" aria-label="直播切片分析首页">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <span><strong>直播切片分析</strong><small>LIVE CLIP ANALYZER</small></span>
+    </a>
+    <div class="app-tools">
+      <button id="btn-theme" class="ghost" type="button">深色</button>
+      <button id="btn-settings" class="ghost" type="button">设置</button>
     </div>
-    <div id="video-chips" class="video-chips hidden"></div>
-    <div class="input-bar">
-      <span class="input-icon">💬</span>
-      <input type="text" id="danmaku_path" placeholder="弹幕 XML 路径（可选，自动关联同名弹幕）" autocomplete="off" />
-      <input type="number" id="offset_seconds" class="offset-input" title="弹幕偏移（秒）" step="0.5" value="0" />
-      <button type="button" class="btn-browse" data-target="danmaku_path" data-filter="xml" title="浏览 XML 文件">📂</button>
-    </div>
-    <div id="danmaku-hint" class="danmaku-hint hidden"></div>
+  </header>
 
-    <button class="btn-start" id="btn-start">开始打轴</button>
-    <div class="home-hint">需要先在本机配置 AI 接口（右上角 ⚙️）</div>
-    </div>
-
-    <!-- 左下：任务列表正方格 -->
-    <div class="home-tasks" id="home-tasks">
-      <div class="home-tasks-title">任务列表</div>
-      <div id="task-list" class="task-list"></div>
-    </div>
-  </div>
-
-  <!-- ═══════════ 第二页：报告窗口（嵌套覆盖） ═══════════ -->
-  <div class="window-overlay" id="window-overlay">
-    <div class="window" id="report-window">
-      <!-- 左侧：规整收纳的第一页内容 -->
-      <div class="win-sidebar">
-        <div class="win-brand">
-          <span class="win-brand-logo">🎬</span>
-          <div>
-            <div class="win-brand-name">直播切片分析</div>
-            <div class="win-brand-sub">Live Clip Analyzer</div>
-          </div>
-        </div>
-        <div class="win-tasks-title">任务列表</div>
-        <div id="win-task-list" class="task-list"></div>
-        <div class="win-sidebar-foot">
-          <button id="btn-back-home" class="ghost">← 返回首页</button>
-        </div>
+  <main class="home" id="home">
+    <section class="home-intro">
+      <div>
+        <h1>从录播到切片</h1>
+        <p>转写直播录播，找出值得剪的片段，再预览、复核与导出。</p>
       </div>
+      <div class="signal-motif" aria-hidden="true">
+        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      </div>
+    </section>
 
-      <!-- 右侧：打轴结果 -->
-      <div class="win-main" id="win-main">
-        <div class="win-empty" id="win-empty">
-          <div class="win-empty-icon">🎬</div>
-          <p>在左侧任务列表选择「查看」，<br />或回到首页创建新任务</p>
+    <div class="home-grid">
+      <section class="panel import-panel" id="home-center">
+        <div class="section-heading">
+          <h2>新建分析</h2>
+          <p>支持从本机选择多个录播文件。</p>
         </div>
+        <label class="field-title" for="video_path">录播文件</label>
+        <div class="input-bar">
+          <input type="text" id="video_path" placeholder="输入本机视频路径，或浏览文件" autocomplete="off" />
+          <button type="button" class="ghost btn-browse" data-target="video_path" data-filter="video">浏览视频</button>
+        </div>
+        <div id="video-chips" class="video-chips hidden"></div>
 
-        <div class="report hidden" id="report-card">
-          <div class="report-toolbar">
-            <div class="report-head">
+        <label class="field-title" for="danmaku_path">弹幕文件 <span>选填</span></label>
+        <div class="input-bar">
+          <input type="text" id="danmaku_path" placeholder="留空时自动查找同名 XML" autocomplete="off" />
+          <button type="button" class="ghost btn-browse" data-target="danmaku_path" data-filter="xml">浏览弹幕</button>
+        </div>
+        <label class="offset-row" for="offset_seconds">弹幕时间偏移
+          <input type="number" id="offset_seconds" class="offset-input" min="0" step="0.5" value="0" /> 秒
+        </label>
+        <div id="danmaku-hint" class="danmaku-hint hidden"></div>
+        <div class="import-actions">
+          <button class="btn-primary" id="btn-start" type="button">开始打轴 <span aria-hidden="true">→</span></button>
+        </div>
+      </section>
+
+      <section class="panel home-tasks" id="home-tasks">
+        <div class="section-heading"><h2 class="home-tasks-title">任务列表</h2></div>
+        <div id="task-list" class="task-list"></div>
+      </section>
+    </div>
+  </main>
+
+  <main class="window-overlay" id="window-overlay">
+    <div class="window" id="report-window">
+      <aside class="win-sidebar" aria-label="分析任务">
+        <button id="btn-back-home" type="button" class="ghost">← 新建分析</button>
+        <h2 class="win-tasks-title">任务列表</h2>
+        <div id="win-task-list" class="task-list"></div>
+      </aside>
+
+      <div class="win-main" id="win-main">
+        <div class="win-empty" id="win-empty" role="status">正在读取任务…</div>
+        <article class="report hidden" id="report-card">
+          <header class="report-header">
+            <div class="report-heading">
               <div>
-                <div class="report-kicker">LIVE CLIP ANALYZER · AXLES</div>
-                <h2 id="report-title">打轴结果</h2>
+                <h1 id="report-title">打轴结果</h1>
+                <p id="report-status" class="report-status" aria-live="polite"></p>
               </div>
-              <div class="actions">
-                <button id="btn-refresh" class="ghost">刷新</button>
-                <a id="link-video" class="btn ghost" target="_blank">预览视频</a>
-                <a id="link-csv" class="btn ghost" target="_blank">导出 CSV</a>
+              <div class="report-actions">
+                <button id="btn-refresh" class="ghost" type="button">刷新</button>
+                <a id="link-video" class="btn ghost" target="_blank" rel="noopener">打开视频</a>
+                <a id="link-csv" class="btn ghost">导出 CSV</a>
               </div>
-              <div class="actions export-actions">
-                <label class="check-label"><input type="checkbox" id="export-accurate" /> 精切模式（重编码）</label>
-                <button id="btn-export-all" class="btn btn-primary">批量导出全部</button>
-              </div>
-              <div id="srt-hint" class="srt-hint hidden"></div>
             </div>
-            <div id="report-status" class="report-status"></div>
+            <p id="srt-hint" class="srt-hint hidden"></p>
             <div id="coverage-box" class="coverage-box hidden"></div>
+          </header>
 
-            <div class="win-tabs">
-              <button class="win-tab active" data-tab="axles">✂️ 切片轴</button>
-              <button class="win-tab" data-tab="subtitle">📝 字幕文件</button>
-            </div>
-          </div>
-
-          <div id="tab-axles">
-          <div class="section-block">
+          <div class="inline-player hidden" id="inline-player">
             <div class="section-head">
-              <h3>切片轴</h3>
-              <div class="filter-row">
-                <button id="btn-copy-all" class="ghost" title="复制全部轴清单（制表符分隔，可直接粘贴进 Excel / 共享表格）">📋 复制全部</button>
-                <button id="btn-score-help" class="ghost score-help-btn" title="评分说明">ℹ️ 评分说明</button>
-                <label for="score-filter">最低评分</label>
-                <input type="number" id="score-filter" value="0" min="0" max="10" step="0.5" />
-                <span id="score-filter-count" class="muted"></span>
+              <strong id="inline-player-title">片段预览</strong>
+              <button type="button" id="btn-close-player" class="ghost">收起预览</button>
+            </div>
+            <video id="review-video" controls playsinline preload="metadata"></video>
+            <p id="inline-player-message" class="muted" role="status"></p>
+          </div>
+
+          <nav class="win-tabs" aria-label="报告内容">
+            <button class="win-tab active" type="button" data-tab="axles" aria-current="true">切片候选</button>
+            <button class="win-tab" type="button" data-tab="subtitle">全场字幕</button>
+            <button class="win-tab" type="button" data-tab="exports">导出记录</button>
+          </nav>
+
+          <section id="tab-axles">
+            <div class="axle-filters panel">
+              <div class="search-row">
+                <label for="axle-search">搜索内容
+                  <input id="axle-search" type="search" placeholder="标题、看点、原话或画面文字" />
+                </label>
+                <label for="axle-sort">排列顺序
+                  <select id="axle-sort"><option value="time">按时间</option><option value="score">评分从高到低</option><option value="duration">时长从短到长</option></select>
+                </label>
               </div>
-            </div>
-            <div id="score-help" class="score-help hidden">
-              评分 <b>0~10</b> 由 AI 根据字幕内容评定的「值得切的精彩程度」：
-              <b>9~10</b> 顶级名场面（必切）｜<b>7~8</b> 高光 / 爆点 / 情绪拉满｜<b>5~6</b> 有趣内容（及格线）；
-              低于 5 分不输出。分数仅作排序与筛选参考，最终以你的复核为准。
-            </div>
-            <div id="axles-container" class="axles"></div>
-          </div>
-
-          <div class="section-block">
-            <div class="section-head"><h3>导出结果</h3></div>
-            <div id="export-results" class="candidates"></div>
-          </div>
-          </div>
-
-          <div id="tab-subtitle" class="hidden">
-            <div class="section-block">
-              <div class="section-head">
-                <h3>字幕文件</h3>
-                <div class="filter-row">
-                  <input type="text" id="subtitle-search" class="subtitle-search"
-                         placeholder="🔍 搜索字幕内容…" autocomplete="off" />
+              <div class="filter-row">
+                <label for="axle-category">类型
+                  <select id="axle-category">
+                    <option value="">全部</option><option value="humor">搞笑</option><option value="reaction">反应</option>
+                    <option value="story">叙事</option><option value="opinion">观点</option><option value="gameplay">游戏</option>
+                    <option value="interaction">互动</option><option value="other">其他</option><option value="unknown">未分类</option>
+                  </select>
+                </label>
+                <label for="axle-review">复核状态
+                  <select id="axle-review"><option value="">全部</option><option value="waiting">待复核</option><option value="reviewed">已复核</option></select>
+                </label>
+                <label for="axle-duration">时长
+                  <select id="axle-duration"><option value="">全部</option><option value="short">≤ 60 秒</option><option value="medium">1–3 分钟</option><option value="long">超过 3 分钟</option></select>
+                </label>
+                <label for="score-filter">最低分
+                  <input type="number" id="score-filter" value="0" min="0" max="10" step="0.5" />
+                </label>
+              </div>
+              <div class="section-head filter-footer">
+                <span id="score-filter-count" class="muted" role="status"></span>
+                <div class="report-actions">
+                  <button id="btn-reset-filters" class="ghost" type="button">清除筛选</button>
+                  <button id="btn-copy-all" class="ghost" type="button">复制轴清单</button>
+                  <button id="btn-score-help" class="ghost" type="button">评分说明</button>
                 </div>
               </div>
-              <div class="filter-row subtitle-path-row">
-                <span id="subtitle-path" class="muted"></span>
-                <span id="subtitle-count" class="muted"></span>
-                <button id="btn-copy-srt-path" class="ghost" disabled title="复制字幕文件完整路径">📋 复制路径</button>
-              </div>
-              <div id="subtitle-results" class="subtitle-results hidden"></div>
-              <pre id="subtitle-content" class="subtitle-view">点击「字幕文件」标签加载…</pre>
+              <p id="score-help" class="score-help hidden">9–10 分为名场面，7–8 分为高光，5–6 分为可参考片段。评分来自模型，复核时可结合原话和画面判断。</p>
             </div>
-          </div>
-        </div>
+            <div id="axles-container" class="axles"></div>
+          </section>
+
+          <section id="tab-subtitle" class="panel subtitle-panel hidden">
+            <div class="section-head">
+              <label for="subtitle-search">搜索字幕
+                <input type="search" id="subtitle-search" class="subtitle-search" placeholder="输入关键词" />
+              </label>
+              <button id="btn-copy-srt-path" class="ghost" type="button" disabled>复制文件路径</button>
+            </div>
+            <div class="subtitle-path-row">
+              <span id="subtitle-path" class="muted"></span>
+              <span id="subtitle-count" class="muted"></span>
+            </div>
+            <div id="subtitle-results" class="subtitle-results hidden"></div>
+            <pre id="subtitle-content" class="subtitle-view"></pre>
+          </section>
+
+          <section id="tab-exports" class="panel export-panel hidden">
+            <div class="section-head">
+              <label class="check-label"><input type="checkbox" id="export-accurate" /> 精切（重编码）</label>
+              <button id="btn-export-all" class="btn-primary" type="button">导出全部切片</button>
+            </div>
+            <div id="export-results" class="candidates"></div>
+          </section>
+        </article>
       </div>
     </div>
-  </div>
+  </main>
 
-  <!-- ═══════════ 模态框 ═══════════ -->
 
   <div id="reaxle-modal" class="modal hidden">
     <div class="modal-content">
@@ -237,18 +264,13 @@
 
   <div id="config-modal" class="modal hidden">
     <div class="modal-content config-modal">
-      <h3>⚙️ 设置</h3>
+      <h3>工作台设置</h3>
 
       <div class="cfg-recommend">
-        <div class="cfg-recommend-title">💡 严格本地推理（默认）<span class="cfg-recommend-date">ADR-0007 / ADR-0008</span></div>
+        <div class="cfg-recommend-title">本地推理</div>
         <div class="cfg-recommend-body">
-          本版本默认 <b>inference.mode = strict_local</b>：只允许访问本机回环地址
-          （<code>127.0.0.1</code> / <code>localhost</code> / <code>::1</code>），
-          非回环地址会被直接拒绝，<b>失败也不会回退云端</b>。<br />
-          本地 OpenAI 兼容服务示例：<code>http://127.0.0.1:11434/v1</code>（Ollama）或
-          <code>http://127.0.0.1:8080/v1</code>（llama.cpp server）。<br />
-          本地服务通常不需要密钥：<b>API Key 留空 + 认证方式选“不发送密钥”</b>即可。<br />
-          要临时改回云端，必须显式把「推理边界」改成 allow_remote（风险自担）。
+          严格本地模式只连接本机服务。可填写 Ollama 的 <code>http://127.0.0.1:11434/v1</code>，
+          或 llama.cpp 的 <code>http://127.0.0.1:8080/v1</code>。本机服务无需认证时可选择「不发送密钥」。
         </div>
       </div>
 
@@ -256,7 +278,7 @@
       <div class="form-row">
         <label for="cfg-base-url">接口地址 base_url</label>
         <div class="model-row">
-          <input type="text" id="cfg-base-url" placeholder="https://api.siliconflow.cn/v1" autocomplete="off" />
+          <input type="text" id="cfg-base-url" placeholder="http://127.0.0.1:11434/v1" autocomplete="off" />
           <button type="button" class="btn ghost btn-test" data-kind="global">测试连接</button>
         </div>
         <div class="cfg-ping-status" id="ping-status-global"></div>
@@ -451,6 +473,9 @@
 
   <button id="btn-scroll-top" class="fab-scroll hidden" title="回到顶部">↑</button>
 
+  <script src="/static/review.js"></script>
+  <script src="/static/file-browser.js"></script>
+  <script src="/static/settings.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

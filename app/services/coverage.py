@@ -292,7 +292,7 @@ class TaskCoverage:
             if st.failed:
                 extra.append(f"失败 {len(st.failed)}")
             if st.degraded:
-                extra.append(f"降级 {len(st.degraded)}")
+                extra.append(f"降级 {st.degraded}")
             if st.pending:
                 extra.append(f"未处理 {len(st.pending)}")
             if extra:

@@ -6,7 +6,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const src = fs.readFileSync(path.join(here, "..", "app", "web", "app.js"), "utf8");
+const src = ["review.js", "file-browser.js", "settings.js", "app.js"]
+  .map((name) => fs.readFileSync(path.join(here, "..", "app", "web", name), "utf8")).join("\n");
 
 function makeEl(id) {
   const classes = new Set();

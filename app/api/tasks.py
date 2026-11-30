@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from .. import models
 from ..config import load_config
 from ..services.validation import ConfigError
-from ..workers.task_runner import cancel_task, start_task
+from ..workers.task_runner import cancel_task, start_task, stop_task
 
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
 
@@ -196,7 +196,7 @@ async def delete_task(task_id: str, force: bool = False):
         raise HTTPException(400, "任务正在运行，无法删除（可加 ?force=true 强制删除）")
     # 先取消在飞的后台协程（强制删除时任务可能还在转写/打轴），
     # 避免删除后 ffmpeg 继续跑、本地模型继续占用显存、目录被重建
-    cancel_task(task_id)
+    await stop_task(task_id)
     cfg = load_config(validate=False)
     task_dir = Path(cfg.data.tasks_dir) / task_id
     if task_dir.exists():

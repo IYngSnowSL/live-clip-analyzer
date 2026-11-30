@@ -175,6 +175,32 @@ def _parse_ts(value: Any) -> float | None:
         return None
 
 
+EDITORIAL_CATEGORIES = {
+    "humor": "搞笑", "reaction": "反应", "story": "叙事", "opinion": "观点",
+    "gameplay": "游戏", "interaction": "互动", "other": "其他",
+}
+
+
+def _editorial(item: dict, *, allowed_ids: set[int], tag: str) -> tuple[dict, list[str]]:
+    result = {}
+    warnings = []
+    for key, limit in (("summary", 160), ("hook", 120), ("event", 45)):
+        value = item.get(key)
+        if isinstance(value, str) and value.strip():
+            cleaned, issues = _sanitize_reason(value, allowed_ids=allowed_ids, tag=tag)
+            result[key] = re.sub(r"\s+", " ", cleaned).strip()[:limit]
+            warnings.extend(issues)
+    category = item.get("category")
+    if isinstance(category, str) and category in EDITORIAL_CATEGORIES:
+        result["category"] = category
+    tags = item.get("tags")
+    if isinstance(tags, list):
+        cleaned_tags = [re.sub(r"\s+", " ", value).strip()[:20]
+                        for value in tags if isinstance(value, str) and value.strip()]
+        result["tags"] = list(dict.fromkeys(cleaned_tags))[:5]
+    return result, warnings
+
+
 def _validate_quotes(raw_quotes: Any, *, allowed_ids: set[int],
                      sentences: Mapping[int, dict], start: float, end: float,
                      tag: str) -> tuple[list[dict], list[str], bool]:
@@ -185,6 +211,7 @@ def _validate_quotes(raw_quotes: Any, *, allowed_ids: set[int],
     if not isinstance(raw_quotes, list):
         return [], [f"{tag} quotes 不是数组，已忽略"], True
     accepted: list[dict] = []
+    accepted_ids: set[int] = set()
     seen = 0
     for idx, quote in enumerate(raw_quotes):
         if not isinstance(quote, dict):
@@ -201,14 +228,18 @@ def _validate_quotes(raw_quotes: Any, *, allowed_ids: set[int],
         if sentence is None:
             warnings.append(f"{tag} quotes[{idx}] 句子不存在，已丢弃")
             continue
+        if "text" not in quote:
+            text = sentence["text"]
         if not text or _norm(text) not in _norm(sentence["text"]):
             warnings.append(f"{tag} quotes[{idx}] 原话与该句原文不匹配，已丢弃")
             continue
         if sentence["start"] < start - 0.01 or sentence["end"] > end + 0.01:
             warnings.append(f"{tag} quotes[{idx}] 引用落在轴区间之外，已丢弃")
             continue
-        accepted.append({"sentence_id": sid, "text": text, "use": use,
-                         "start": sentence["start"], "end": sentence["end"]})
+        if sid not in accepted_ids and len(accepted) < 4:
+            accepted.append({"sentence_id": sid, "text": text, "use": use,
+                             "start": sentence["start"], "end": sentence["end"]})
+            accepted_ids.add(sid)
     all_invalid = seen > 0 and not accepted
     return accepted, warnings, all_invalid
 
@@ -320,6 +351,8 @@ def validate_points(payload: Any, *, block_ids: Iterable[int],
         reason, reason_warnings = _sanitize_reason(
             str(item.get("reason") or ""), allowed_ids=allowed_for_point, tag=tag)
         warnings.extend(reason_warnings)
+        editorial, editorial_warnings = _editorial(item, allowed_ids=allowed_for_point, tag=tag)
+        warnings.extend(editorial_warnings)
 
         # V09：完全没有 quotes 也意味着"证据未核实"，不能当成已验证
         if not quotes:
@@ -334,8 +367,10 @@ def validate_points(payload: Any, *, block_ids: Iterable[int],
             "sentence_ids": ids_used,
             "quotes": quotes,
             "evidence_ok": evidence_ok,
+            "editorial": editorial,
         })
 
     if not out:
-        return [], warnings, PARSE_ALL_INVALID
+        # 有效但低于门槛的项属于正常筛除；格式或边界异常才算降级。
+        return [], warnings, PARSE_ALL_INVALID if warnings else PARSE_EMPTY
     return out, warnings, PARSE_OK

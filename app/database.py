@@ -74,6 +74,8 @@ AXLE_COLUMNS = {
     # F03：结构化原话证据（[{sentence_id,text,use,start,end}]）
     "quotes": "TEXT",
     "evidence_ok": "INTEGER DEFAULT 1",
+    "editorial": "TEXT",
+    "screen_text": "TEXT",
 }
 
 

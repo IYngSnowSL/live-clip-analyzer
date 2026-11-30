@@ -14,6 +14,8 @@ from pydantic import BaseModel
 
 from .. import models
 from ..config import load_config
+from ..services.llm_schema import EDITORIAL_CATEGORIES
+from ..services.ocr import OCRUnavailable, inspect_screen_text
 from ..services.validation import (
     ConfigError, RequestError, validate_axle_settings, validate_reaxle_overrides,
     validate_review_bounds,
@@ -131,6 +133,34 @@ async def review_axle(task_id: str, axle_id: int, payload: ReviewPayload):
     return {"ok": True, "start": start, "end": end}
 
 
+@router.post("/{task_id}/axles/{axle_id}/ocr")
+async def inspect_axle_text(task_id: str, axle_id: int):
+    task = _get_task_or_404(task_id)
+    axle = models.get_axle(task_id, axle_id)
+    if not axle:
+        raise HTTPException(404, "轴不存在")
+    source = Path(task["video_path"])
+    if not source.is_file():
+        raise HTTPException(404, "原视频不可用")
+    candidate_start = axle["review_start"] if axle["review_start"] is not None else axle["start"]
+    candidate_end = axle["review_end"] if axle["review_end"] is not None else axle["end"]
+    try:
+        start, end = validate_review_bounds(candidate_start, candidate_end, task.get("duration"))
+        result = await asyncio.wait_for(inspect_screen_text(
+            source, start, end,
+            lambda: (models.get_axle(task_id, axle_id) or {}).get("screen_text", {})), timeout=195)
+    except RequestError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except OCRUnavailable as exc:
+        raise HTTPException(503, str(exc)) from exc
+    except (OSError, RuntimeError, ValueError) as exc:
+        print(f"[ocr] {type(exc).__name__}: {exc}")
+        raise HTTPException(502, "画面识别失败，请检查本地 OCR 与原视频") from exc
+    if not models.save_screen_text(task_id, axle_id, result):
+        raise HTTPException(409, "轴区间已经更新，请重新识别")
+    return result
+
+
 @router.post("/{task_id}/subtitle/rebuild")
 async def rebuild_subtitle(task_id: str):
     """用已有 ASR 缓存重新生成 SRT（不调用 LLM，R21）。"""
@@ -174,22 +204,31 @@ async def get_subtitle(task_id: str):
 
 
 @router.get("/{task_id}/axles.csv")
-async def export_axles_csv(task_id: str):
+async def export_axles_csv(task_id: str, editorial: bool = False):
     """导出轴清单 CSV（BOM 让 Excel 正确识别 UTF-8）。"""
     _get_task_or_404(task_id)
     axles = models.get_axles(task_id)
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["序号", "开始(秒)", "结束(秒)", "时长(秒)", "标题", "推荐理由", "评分"])
+    headers = ["序号", "开始(秒)", "结束(秒)", "时长(秒)", "标题", "推荐理由", "评分"]
+    if editorial:
+        headers += ["梗概", "剪辑看点", "类型", "关键词"]
+    writer.writerow(headers)
     for i, a in enumerate(axles, 1):
         start = a.get("review_start") if a.get("review_start") is not None else a.get("start")
         end = a.get("review_end") if a.get("review_end") is not None else a.get("end")
-        writer.writerow([
+        row = [
             i, start, end, round(float(end) - float(start), 1),
             _csv_safe(a.get("review_title") or a.get("title") or ""),
             _csv_safe(a.get("reason") or ""),
             a.get("score") or 0,
-        ])
+        ]
+        if editorial:
+            info = a["editorial"]
+            row += [_csv_safe(info.get("summary")), _csv_safe(info.get("hook")),
+                    EDITORIAL_CATEGORIES.get(info.get("category"), ""),
+                    _csv_safe("、".join(info.get("tags") or []))]
+        writer.writerow(row)
     data = "\ufeff" + buf.getvalue()
     return Response(
         content=data.encode("utf-8"), media_type="text/csv",

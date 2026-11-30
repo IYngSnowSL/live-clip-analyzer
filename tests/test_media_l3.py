@@ -127,6 +127,31 @@ class RealMediaTest(unittest.TestCase):
         self.assertAlmostEqual(chunks[-1]["src_start"], 30.0)
         self.assertAlmostEqual(chunks[-1]["src_end"], 30.5)
 
+    def test_pcm_segmentation_preserves_delayed_audio_and_repartitions(self):
+        import wave
+        from app.services.ffmpeg_utils import extract_audio_chunks
+
+        src = self.work / "delayed-audio.mp4"
+        result = _run([
+            FFMPEG, "-y", "-f", "lavfi", "-i", "color=s=160x90:r=10:d=3.4",
+            "-itsoffset", "0.7", "-f", "lavfi", "-i", "sine=frequency=440:duration=2.5",
+            "-c:v", "libx264", "-c:a", "aac", str(src),
+        ])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        out = self.work / "pcm-chunks"
+        manifest = asyncio.run(extract_audio_chunks(src, out, chunk_seconds=1, audio_format="wav"))
+        self.assertEqual(len(manifest["chunks"]), 4)
+        first = out / manifest["chunks"][0]["name"]
+        with wave.open(str(first), "rb") as stream:
+            self.assertEqual((stream.getframerate(), stream.getnframes()), (16000, 16000))
+            self.assertEqual(stream.readframes(8000), bytes(16000))
+            self.assertTrue(any(stream.readframes(8000)), "延迟开声之后仍应存在音频")
+        repacked = asyncio.run(extract_audio_chunks(src, out, chunk_seconds=2, audio_format="wav"))
+        self.assertEqual(len(repacked["chunks"]), 2)
+        with wave.open(str(first), "rb") as stream:
+            self.assertEqual(stream.getnframes(), 32000)
+        self.assertEqual(len(list(out.glob("*.wav"))), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

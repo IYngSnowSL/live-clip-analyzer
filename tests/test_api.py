@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import csv
 import os
 import unittest
 from pathlib import Path
@@ -46,6 +47,19 @@ class ApiTestBase(unittest.TestCase):
 
 
 class ReviewApiTest(ApiTestBase):
+    def test_csv_keeps_legacy_columns_and_can_include_editorial_fields(self):
+        tid = self.make_task()
+        models.save_axles(tid, [{
+            "axle_index": 0, "start": 1, "end": 21, "title": "反转片段", "score": 8,
+            "editorial": {"summary": "=内容", "hook": "反转", "category": "humor", "tags": ["挑战", "倒计时"]},
+        }])
+        path = f"/api/tasks/{tid}/axles.csv"
+        original = list(csv.reader(self.client.get(path).content.decode("utf-8-sig").splitlines()))
+        enriched = list(csv.reader(self.client.get(path + "?editorial=true").content.decode("utf-8-sig").splitlines()))
+        self.assertEqual(enriched[0][:7], original[0])
+        self.assertEqual(enriched[0][7:], ["梗概", "剪辑看点", "类型", "关键词"])
+        self.assertEqual(enriched[1][7:], ["'=内容", "反转", "搞笑", "挑战、倒计时"])
+
     def test_partial_update_merges_with_existing_values(self):
         tid = self.make_task(duration=60.0)
         models.save_axles(tid, [{"task_id": tid, "axle_index": 0, "start": 0.0,

@@ -33,10 +33,9 @@ class Workspace:
         self.root = Path(tempfile.mkdtemp(prefix="lca-test-"))
         (self.root / "app" / "web").mkdir(parents=True, exist_ok=True)
         (self.root / "data").mkdir(parents=True, exist_ok=True)
-        for name in ("index.html", "preview.html", "app.js", "style.css"):
-            src = REPO_ROOT / "app" / "web" / name
-            if src.exists():
-                shutil.copy2(src, self.root / "app" / "web" / name)
+        for src in (REPO_ROOT / "app" / "web").iterdir():
+            if src.is_file():
+                shutil.copy2(src, self.root / "app" / "web" / src.name)
         self._old_root = None
 
     def activate(self) -> "Workspace":

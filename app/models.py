@@ -178,7 +178,7 @@ def mark_interrupted_tasks() -> int:
 
 AXLE_FIELDS = [
     "task_id", "axle_index", "start", "end", "title", "reason", "score",
-    "danmaku_peaks", "quotes", "evidence_ok",
+    "danmaku_peaks", "quotes", "evidence_ok", "editorial",
 ]
 
 
@@ -204,21 +204,17 @@ def save_axles(task_id: str, axles: list[dict[str, Any]]) -> None:
 
 def _parse_axle(row) -> dict[str, Any]:
     d = _row_to_dict(row) or {}
-    if d.get("danmaku_peaks"):
+    for field, default in (("danmaku_peaks", []), ("quotes", []), ("editorial", {}), ("screen_text", {})):
         try:
-            d["danmaku_peaks"] = json.loads(d["danmaku_peaks"])
+            value = json.loads(d[field]) if d.get(field) else default
         except (TypeError, ValueError):
-            d["danmaku_peaks"] = []
-    else:
-        d["danmaku_peaks"] = []
-    if d.get("quotes"):
-        try:
-            d["quotes"] = json.loads(d["quotes"])
-        except (TypeError, ValueError):
-            d["quotes"] = []
-    else:
-        d["quotes"] = []
+            value = default
+        d[field] = value if isinstance(value, type(default)) else default
     d["evidence_ok"] = bool(d.get("evidence_ok", 1))
+    start = d["review_start"] if d.get("review_start") is not None else d["start"]
+    end = d["review_end"] if d.get("review_end") is not None else d["end"]
+    if d["screen_text"].get("start") != start or d["screen_text"].get("end") != end:
+        d["screen_text"] = {}
     return d
 
 
@@ -259,6 +255,19 @@ def update_axle_review(task_id: str, axle_id: int, **fields: Any) -> bool:
         cur = conn.execute(sql, [fields[k] for k in keys] + [axle_id, task_id])
         conn.commit()
         return cur.rowcount > 0
+    finally:
+        conn.close()
+
+
+def save_screen_text(task_id: str, axle_id: int, result: dict[str, Any]) -> bool:
+    conn = get_conn()
+    try:
+        with conn:
+            cursor = conn.execute(
+                "UPDATE axles SET screen_text=? WHERE task_id=? AND id=? "
+                "AND COALESCE(review_start, start)=? AND COALESCE(review_end, end)=?",
+                (json.dumps(result, ensure_ascii=False), task_id, axle_id, result["start"], result["end"]))
+            return cursor.rowcount == 1
     finally:
         conn.close()
 

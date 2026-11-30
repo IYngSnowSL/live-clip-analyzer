@@ -19,7 +19,7 @@ from typing import Any
 from .identity import source_identity
 
 MANIFEST_NAME = "audio_manifest.json"
-MANIFEST_VERSION = 1
+MANIFEST_VERSION = 2
 TAIL_EPSILON = 0.05  # 尾块小于这个值视为浮点误差，不再生成
 
 # 浏览器（Chrome/Edge）可播放的编码
@@ -150,7 +150,7 @@ def _atomic_write_json(path: Path, payload: dict) -> None:
         raise
 
 
-def plan_chunks(duration: float, chunk_seconds: int) -> list[dict]:
+def plan_chunks(duration: float, chunk_seconds: int, audio_format: str = "mp3") -> list[dict]:
     """按源媒体坐标规划音频块：向上取整，保留不足整块的尾段。"""
     chunk_seconds = max(1, int(chunk_seconds))
     if duration <= 0:
@@ -167,7 +167,7 @@ def plan_chunks(duration: float, chunk_seconds: int) -> list[dict]:
             break
         chunks.append({
             "index": i,
-            "name": f"chunk_{i:04d}.mp3",
+            "name": f"chunk_{i:04d}.{audio_format}",
             "src_start": round(start, 3),
             "src_end": round(end, 3),
             "planned_seconds": round(end - start, 3),
@@ -178,29 +178,17 @@ def plan_chunks(duration: float, chunk_seconds: int) -> list[dict]:
 async def extract_audio_chunks(src: str | Path, out_dir: str | Path,
                                chunk_seconds: int = 1800,
                                concurrency: int = 2,
-                               manifest_path: str | Path | None = None) -> dict:
-    """提取整段音频后按 -c copy 切块，返回块清单（源媒体坐标）。
-
-    说明：FLV 本身没有索引，直接按 -ss 逐块切长视频会反复从头读取，
-    因此先一次性抽出整段 mp3，再无损切分。
-    """
+                               manifest_path: str | Path | None = None, *,
+                               info: dict | None = None, source: dict | None = None,
+                               audio_format: str = "mp3") -> dict:
+    """一次顺序读取源文件，直接生成 16 kHz 单声道分块与源坐标清单。"""
+    if audio_format not in ("mp3", "wav"):
+        raise ValueError(f"不支持的音频块格式: {audio_format}")
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     target_manifest = Path(manifest_path) if manifest_path else out_dir / MANIFEST_NAME
-    # V05：素材换了（大小/mtime/首尾指纹变了）就必须作废旧的分块与整段音频
-    source = source_identity(src)
-    previous = load_manifest(target_manifest)
-    if previous and _manifest_source(previous) != source:
-        removed = 0
-        for stale in list(out_dir.glob("chunk_*.mp3")) + [out_dir / "full.mp3"]:
-            try:
-                if stale.exists():
-                    stale.unlink()
-                    removed += 1
-            except OSError:
-                pass
-        print(f"[ffmpeg] 源素材身份变化，已作废 {removed} 个旧音频文件")
-    info = await ffprobe_info(src)
+    source = source if source is not None else await asyncio.to_thread(source_identity, src)
+    info = info if info is not None else await ffprobe_info(src)
     duration = float(info.get("duration") or 0)
     if duration <= 0:
         raise RuntimeError(f"无法读取音频时长: {src}")
@@ -212,60 +200,50 @@ async def extract_audio_chunks(src: str | Path, out_dir: str | Path,
     chunk_seconds = int(chunk_seconds)
     if chunk_seconds <= 0:
         chunk_seconds = 1800
-
-    full_audio = out_dir / "full.mp3"
-    if not full_audio.exists():
-        cmd = [
-            ffmpeg_bin(), "-y", "-i", str(src),
-            "-vn", "-ac", "1", "-ar", "16000",
-            "-c:a", "libmp3lame", "-q:a", "4",
-            str(full_audio),
-        ]
-        await run_async(cmd, timeout=7200)
-
-    chunks = plan_chunks(duration, chunk_seconds)
-    sem = asyncio.Semaphore(max(1, int(concurrency)))
-
-    async def one(chunk: dict) -> None:
-        out_path = out_dir / chunk["name"]
-        if out_path.exists() and out_path.stat().st_size > 0:
-            return
-        take = max(TAIL_EPSILON, chunk["src_end"] - chunk["src_start"])
-        cmd = [
-            ffmpeg_bin(), "-y",
-            "-ss", f"{chunk['src_start']:.3f}", "-i", str(full_audio),
-            "-t", f"{take:.3f}",
-            "-c", "copy",
-            str(out_path),
-        ]
-        async with sem:
-            await run_async(cmd, timeout=3600)
-
-    if chunks:
-        await asyncio.gather(*(one(c) for c in chunks))
-    try:
-        full_audio.unlink()
-    except OSError:
-        pass
-
+    chunks = plan_chunks(duration, chunk_seconds, audio_format)
+    if not chunks:
+        raise RuntimeError("源音轨太短，无法进行语音转写")
     manifest = {
         "version": MANIFEST_VERSION,
         "source": str(src),
         "source_identity": source,
         "duration": round(duration, 3),
         "chunk_seconds": chunk_seconds,
+        "audio_format": audio_format,
         "chunks": chunks,
     }
+    previous = load_manifest(target_manifest)
+    names = {chunk["name"] for chunk in chunks}
+    if previous == manifest and all((out_dir / name).is_file() and
+                                    (out_dir / name).stat().st_size > 0 for name in names):
+        return manifest
+
+    # 时间戳空档补静音。PCM 帧每 100 ms 一个包，整秒分块不受编码器延迟影响。
+    sample_count = round(duration * 16000)
+    filters = f"aresample=16000:async=1:first_pts=0,apad=whole_len={sample_count},atrim=end_sample={sample_count}"
+    codec = ["-c:a", "libmp3lame", "-q:a", "4"]
+    if audio_format == "wav":
+        filters += ",asetnsamples=n=1600:p=0"
+        codec = ["-c:a", "pcm_s16le"]
+    with tempfile.TemporaryDirectory(prefix=".audio-", dir=out_dir) as staged:
+        staging = Path(staged)
+        await run_async([
+            ffmpeg_bin(), "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+            "-i", str(src), "-map", "0:a:0", "-ac", "1", "-af", filters, *codec,
+            "-f", "segment", "-segment_time", str(chunk_seconds), "-segment_start_number", "0",
+            "-reset_timestamps", "1", str(staging / f"chunk_%04d.{audio_format}"),
+        ], timeout=7200)
+        if any(not (staging / name).is_file() or (staging / name).stat().st_size == 0 for name in names):
+            raise RuntimeError("FFmpeg 未生成完整音频分块，保留旧清单供诊断")
+        target_manifest.unlink(missing_ok=True)
+        for name in names:
+            os.replace(staging / name, out_dir / name)
+    for pattern in ("chunk_*.mp3", "chunk_*.wav", "full.mp3"):
+        for stale in out_dir.glob(pattern):
+            if stale.name not in names:
+                stale.unlink(missing_ok=True)
     _atomic_write_json(target_manifest, manifest)
     return manifest
-
-
-def _manifest_source(manifest: dict) -> dict:
-    """兼容旧清单：没有 source_identity 时按路径/大小视为未知。"""
-    ident = manifest.get("source_identity")
-    if isinstance(ident, dict):
-        return ident
-    return {"status": "unknown", "path": str(manifest.get("source") or "")}
 
 
 def load_manifest(path: str | Path) -> dict | None:
@@ -281,7 +259,7 @@ def load_manifest(path: str | Path) -> dict | None:
     return data
 
 
-async def convert_to_mp4(src: str | Path, dst: str | Path) -> dict:
+async def convert_to_mp4(src: str | Path, dst: str | Path, *, info: dict | None = None) -> dict:
     """转成浏览器可播放的 MP4。
 
     R20：MP4 容器不等于浏览器可播放。先按 codec 判定：
@@ -291,24 +269,33 @@ async def convert_to_mp4(src: str | Path, dst: str | Path) -> dict:
     """
     dst = Path(dst)
     dst.parent.mkdir(parents=True, exist_ok=True)
-    info = await ffprobe_info(src)
+    info = info if info is not None else await ffprobe_info(src)
     v = str(info.get("video_codec") or "").lower()
     a = str(info.get("audio_codec") or "").lower()
 
     playable = v in BROWSER_VIDEO_CODECS and (not a or a in BROWSER_AUDIO_CODECS)
     muxable = v in MP4_MUX_VIDEO_CODECS and (not a or a in MP4_MUX_AUDIO_CODECS)
 
-    if dst.exists() and dst.stat().st_size > 0:
+    if (dst.exists() and dst.stat().st_size > 0
+            and dst.stat().st_mtime_ns >= Path(src).stat().st_mtime_ns):
         return {"path": str(dst), "mode": "reuse", "playable": playable,
                 "reason": "已存在预览文件"}
 
+    with tempfile.TemporaryDirectory(prefix=".preview-", dir=dst.parent) as staged:
+        output = Path(staged) / dst.name
+        mode, reason = await _encode_preview(src, output, playable, muxable, v, a)
+        os.replace(output, dst)
+    return {"path": str(dst), "mode": mode, "playable": True, "reason": reason}
+
+
+async def _encode_preview(src: str | Path, dst: Path, playable: bool, muxable: bool,
+                          video_codec: str, audio_codec: str) -> tuple[str, str]:
     if playable and muxable:
         cmd = [ffmpeg_bin(), "-y", "-i", str(src),
                "-c", "copy", "-movflags", "+faststart", str(dst)]
         try:
             await run_async(cmd, timeout=7200)
-            return {"path": str(dst), "mode": "copy", "playable": True,
-                    "reason": f"编码 {v}/{a or '-'} 可被浏览器播放且可无损封装"}
+            return "copy", f"编码 {video_codec}/{audio_codec or '-'} 可无损封装"
         except RuntimeError as exc:
             print(f"[ffmpeg] 无损转封装失败，转码预览: {exc}")
 
@@ -318,9 +305,9 @@ async def convert_to_mp4(src: str | Path, dst: str | Path) -> dict:
         "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(dst),
     ]
     await run_async(cmd, timeout=7200)
-    reason = (f"编码 {v}/{a or '-'} 浏览器不可播放，已转 H.264/AAC"
-              if not playable else f"编码 {v}/{a or '-'} 无法无损封装进 MP4，已转码")
-    return {"path": str(dst), "mode": "transcode", "playable": True, "reason": reason}
+    reason = (f"编码 {video_codec}/{audio_codec or '-'} 浏览器不可播放，已转 H.264/AAC"
+              if not playable else "无损转封装不可用，已转 H.264/AAC")
+    return "transcode", reason
 
 
 def format_ts(seconds: float) -> str:

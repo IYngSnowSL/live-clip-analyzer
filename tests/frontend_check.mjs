@@ -6,7 +6,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const src = fs.readFileSync(path.join(here, "..", "app", "web", "app.js"), "utf8");
+const src = ["review.js", "file-browser.js", "settings.js", "app.js"]
+  .map((name) => fs.readFileSync(path.join(here, "..", "app", "web", name), "utf8")).join("\n");
 
 const stubEl = () => ({
   value: "", textContent: "", innerHTML: "", checked: false, disabled: false,
@@ -48,7 +49,7 @@ const sandbox = {
 sandbox.globalThis = sandbox;
 const ctx = vm.createContext(sandbox);
 vm.runInContext(
-  src + "\n;globalThis.__t = { dirOf, tsvCell, buildAxlesTsv," +
+  src + "\n;globalThis.__t = { dirOf, tsvCell, buildAxlesTsv, filterAxles, formatTsPrecise," +
   " setAxles: (a) => { currentAxles = a; } };",
   ctx,
 );
@@ -97,6 +98,27 @@ check("buildAxlesTsv 行数", () => {
   eq(cells[3], "标题 带制表符", "标题单元格");
   eq(cells[4], "第一行 第二行", "理由单元格");
 });
+
+check("扩展 TSV 增加说明字段", () => {
+  t.setAxles([{ start: 0, end: 20, editorial: {summary: "发生了什么", category: "reaction"} }]);
+  const rows = t.buildAxlesTsv(true).split("\n").map((line) => line.split("\t"));
+  eq(rows[0].slice(6).join(","), "梗概,剪辑看点,类型,关键词");
+  eq(rows[1][8], "反应");
+});
+
+check("筛选按复核时长、类型和 OCR 文字筛选", () => {
+  const clips = [
+    { id: 1, start: 10, end: 99, review_end: 65, reviewed: true, score: 8,
+      editorial: {category: "gameplay"}, screen_text: {hits: [{text: "通关挑战"}]} },
+    { id: 2, start: 20, end: 80, score: 9, editorial: {category: "humor", summary: "通关后反转"} },
+    { id: 3, start: 20, end: 30, score: 7, title: "无关片段" },
+  ];
+  const selected = t.filterAxles(clips, {search: "通关", score: 8, duration: "short", sort: "score"});
+  eq(selected.map((clip) => clip.id).join(","), "2,1");
+  eq(t.filterAxles(clips, {review: "reviewed", category: "gameplay"}).length, 1);
+  eq(t.filterAxles(clips, {category: "unknown"}).length, 1);
+});
+check("时间戳小数进位", () => eq(t.formatTsPrecise(59.999), "00:01:00"));
 
 if (failures.length) {
   console.error("前端逻辑检查失败：\n - " + failures.join("\n - "));

@@ -32,6 +32,7 @@ from .llm_schema import (
     PARSE_EMPTY,
     PARSE_OK,
     PARSE_PROTOCOL_INVALID,
+    EDITORIAL_CATEGORIES,
     build_window_block,
     estimate_tokens,
     format_line,
@@ -40,7 +41,7 @@ from .llm_schema import (
     validate_points,
 )
 
-PROMPT_VERSION = "axle-2026-11-03-quotes-v1"
+PROMPT_VERSION = "axle-editorial-v2"
 
 
 # ---------------- 提示词 ----------------
@@ -57,19 +58,22 @@ def _build_prompt(axle_cfg) -> str:
         '{"points": [\n'
         '  {"start_id": 12, "end_id": 18,\n'
         '   "title": "切片标题（15字内）",\n'
-        '   "reason": "为什么值得切（起因/看点/情绪点/适合的二创类型）",\n'
+        '   "summary": "一句话交代发生了什么",\n'
+        '   "hook": "具体看点或反转", "reason": "剪辑用途与需要保留的上下文",\n'
+        '   "category": "humor", "tags": ["具体关键词"], "event": "人物与事件短名",\n'
         '   "score": 8,\n'
         '   "quotes": [\n'
-        '     {"sentence_id": 12, "text": "逐字原话", "use": "开场"},\n'
-        '     {"sentence_id": 16, "text": "逐字原话", "use": "标题/结尾/笑点"}\n'
+        '     {"sentence_id": 12, "use": "铺垫"}, {"sentence_id": 16, "use": "反转"}\n'
         "   ]}\n"
         "]}\n\n"
         "要求：\n"
         f"- 每个内容点目标 {t_min}~{t_max} 秒；内容自然更长时最多 {h_max} 秒\n"
         "- start_id / end_id 必须是整数，且都在本块字幕中出现过；边界落在完整句子上\n"
         "- score 为 0~10 的有限数值，10 分 = 顶级名场面；低于 5 分的不要输出\n"
-        "- quotes 必须是本块内 2~4 条**逐字原话**：text 直接抄字幕原文（不要改写、不要加引号），"
-        "sentence_id 用该行开头的 ID，use 说明用途（开场/标题/结尾/笑点）\n"
+        f"- category 只能是 {', '.join(EDITORIAL_CATEGORIES)}，分别代表搞笑、反应、叙事、观点、游戏、互动、其他\n"
+        "- summary、hook、reason 各用一句短话且不重复，tags 给 1~3 个具体关键词。event 用短语标识同一具体事件\n"
+        "- 只描述区间字幕支持的事实。保留承诺、猜测和计划的语气，不能写成已经发生的动作\n"
+        "- quotes 选区间内 1~3 句关键字幕，只返回 sentence_id 和 use，不转写原话\n"
         "- reason 里如需引用时间点，只能写本块内已出现过的句子 ID\n"
         "- 真的没有值得切的内容就返回 {\"points\": []}，不要编造\n"
         "- 宁可多给候选，不要漏掉精彩内容"
@@ -311,6 +315,7 @@ def _dedupe_points(points: list[dict]) -> list[dict]:
                     other.update(start=p["start"], end=p["end"], title=p["title"],
                                  reason=p["reason"], score=p["score"],
                                  quotes=p.get("quotes") or [],
+                                 editorial=p.get("editorial") or {},
                                  evidence_ok=p.get("evidence_ok", True))
                 duplicate = True
                 break
@@ -413,7 +418,20 @@ def _with_part_labels(axle: dict, idx: int, total: int) -> dict:
     title = axle.get("title") or ""
     if total > 1 and title:
         title = f"{title}（第 {idx}/{total} 段）"
-    return {**axle, "title": title, "part_index": idx, "part_total": total}
+    editorial = {key: value for key, value in (axle.get("editorial") or {}).items()
+                 if key not in ("summary", "hook")}
+    return {**axle, "title": title, "editorial": editorial, "part_index": idx, "part_total": total}
+
+
+def _same_event(left: dict, right: dict) -> bool:
+    def key(point: dict) -> str:
+        return re.sub(r"[^\w]", "", ((point.get("editorial") or {}).get("event") or "").casefold())
+
+    left_key = key(left)
+    if left_key and left_key == key(right):
+        return True
+    left_ids = {quote.get("sentence_id") for quote in left.get("quotes") or []}
+    return any(quote.get("sentence_id") in left_ids for quote in right.get("quotes") or [])
 
 
 def merge_points(points: list[dict], axle_cfg,
@@ -433,11 +451,13 @@ def merge_points(points: list[dict], axle_cfg,
 
     merged: list[dict] = []
     for p in points:
-        if merged and p["start"] - merged[-1]["end"] <= merge_gap:
+        if merged and p["start"] - merged[-1]["end"] <= merge_gap and _same_event(merged[-1], p):
             merged[-1]["end"] = max(merged[-1]["end"], p["end"])
-            merged[-1]["quotes"] = list(merged[-1].get("quotes") or []) + list(p.get("quotes") or [])
+            quotes = (merged[-1].get("quotes") or []) + (p.get("quotes") or [])
+            merged[-1]["quotes"] = list({q["sentence_id"]: q for q in quotes}.values())
             if (p["score"] or 0) > (merged[-1]["score"] or 0):
                 merged[-1].update(score=p["score"], title=p["title"], reason=p["reason"],
+                                  editorial=p.get("editorial") or {},
                                   evidence_ok=p.get("evidence_ok", True))
             continue
         merged.append(dict(p))
@@ -480,7 +500,8 @@ def merge_points(points: list[dict], axle_cfg,
 async def detect_silences(video_path, threshold_db: float = -35,
                           min_seconds: float = 0.4) -> list[dict]:
     cmd = [
-        ffmpeg_bin(), "-hide_banner", "-i", str(video_path),
+        ffmpeg_bin(), "-nostdin", "-hide_banner", "-i", str(video_path),
+        "-map", "0:a:0", "-vn",
         "-af", f"silencedetect=noise={threshold_db}dB:d={min_seconds}",
         "-f", "null", "-",
     ]
@@ -489,18 +510,19 @@ async def detect_silences(video_path, threshold_db: float = -35,
     except RuntimeError as exc:
         print(f"[axle] silencedetect 执行失败，跳过精修: {exc}")
         return []
-    duration = 0.0
-    try:
-        info = await ffprobe_info(video_path)
-        duration = float(info.get("duration") or 0)
-    except Exception:  # noqa: BLE001
-        duration = 0.0
     text = stderr.decode("utf-8", errors="ignore")
     starts = [float(x) for x in re.findall(r"silence_start: ([0-9.]+)", text)]
     ends = [float(x) for x in re.findall(r"silence_end: ([0-9.]+)", text)]
+    duration = None
+    if len(starts) > len(ends):
+        try:
+            info = await ffprobe_info(video_path)
+            duration = float(info.get("duration") or 0) or None
+        except (OSError, RuntimeError, ValueError):
+            pass
     return [
-        {"start": s, "end": e if e is not None else duration}
-        for s, e in zip_longest(starts, ends)
+        {"start": s, "end": e if e is not None else (duration or s)}
+        for s, e in zip_longest(starts, ends) if s is not None
     ]
 
 
@@ -508,6 +530,9 @@ def refine_axle_bounds(axle: dict, silences: list[dict], pad: float = 0.3,
                        min_dur: float = 5.0) -> dict:
     start, end = float(axle["start"]), float(axle["end"])
     orig_start, orig_end = start, end
+    quotes = axle.get("quotes") or []
+    first_evidence = min((float(q["start"]) for q in quotes), default=orig_end)
+    last_evidence = max((float(q["end"]) for q in quotes), default=orig_start)
 
     best_s = None
     for sil in silences:
@@ -516,7 +541,7 @@ def refine_axle_bounds(axle: dict, silences: list[dict], pad: float = 0.3,
                 best_s = sil
     if best_s:
         cand = max(best_s["end"] + pad, orig_start)
-        if cand <= end - min_dur:
+        if cand <= min(end - min_dur, first_evidence):
             start = cand
 
     best_e = None
@@ -526,7 +551,7 @@ def refine_axle_bounds(axle: dict, silences: list[dict], pad: float = 0.3,
                 best_e = sil
     if best_e:
         cand = min(best_e["start"] - pad, orig_end)
-        if cand >= start + min_dur:
+        if cand >= max(start + min_dur, last_evidence):
             end = cand
 
     return {**axle, "start": round(start, 2), "end": round(end, 2)}
