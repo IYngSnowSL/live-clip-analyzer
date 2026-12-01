@@ -1,329 +1,153 @@
-# 🎬 live-clip-analyzer · 直播切片自动打轴工具
+# live-clip-analyzer · 直播切片分析
 
-> **📢 郑重声明**
+给切片创作者的本地录播工作台。选择一段直播录像，应用生成全场字幕、标出值得剪的候选片段，并给出起止时间、评分、内容梗概、剪辑看点和字幕原话。你可以在同一个页面筛选、看片、调整切点，再导出视频或把轴清单交给剪辑同伴。
+
+当前开发分支基于 [应用版本 0.6.4](app/__init__.py)，包含暖白金纹工作台和 [尚未发版的更新](CHANGELOG.md#未发布)。项目采用 [MIT 许可证](LICENSE)。
+
 > 本软件代码内容全部由 AI 生成。
 
-> 默认严格本地推理 ｜ Windows / Linux / macOS ｜ [MIT License](LICENSE)
+## 快速开始
 
----
+### 1. 安装应用依赖
 
-## 这是什么？
+以 Python 3.11 或更新版本作为运行环境。安装 FFmpeg，并确认终端能找到 `ffmpeg` 和 `ffprobe`。工作台由 FastAPI 提供，浏览器可直接访问。 [FFmpeg 官方下载](https://ffmpeg.org/download.html)
 
-一款**本地直播录像自动打轴工具**：输入录播视频，AI 自动分析字幕，找出所有值得切的内容点，
-输出每个可切片片段的**精确起止时间、标题、推荐理由与评分**——把"反复拖进度条找片段"的活交给 AI，
-切片生产者只需挑选、微调、导出。
+获取当前分支的源码后，在 Windows PowerShell 中进入仓库根目录并执行以下命令。
 
-报告页可按类型、复核状态、时长与评分筛选候选，也可搜索标题、看点、字幕原话和已识别的画面文字。新分析会分开给出梗概、剪辑看点、剪辑建议和原话证据。旧任务继续显示原有结果，可以使用「重新打轴」生成新说明。
-
-Windows 上可以在候选轴中点「识别画面文字」。应用按当前片段的有效起止时间抽样，去重后使用系统 OCR。需要已安装的 Windows 识别语言（优先用简体中文）。重复查看复用该区间的结果，调整起止后可以重新识别。
-
-本地 Whisper 路径使用 16 kHz 单声道 PCM 分块。PCM 比旧 MP3 缓存更大，约 115 MB/小时。自动精度按任务开跑时的空闲显存选择 CUDA 配置；如果配置了显式精度，则优先保留该精度。预览独立生成，完成分析期间可以在报告页刷新查看。
-
-```
-录播视频（FLV / MP4）
-    │
-    ├─① 音频分块（保存源媒体坐标清单 audio_manifest.json）
-    │
-    ├─② ASR 全量语音转写 ────────────► 📝 SRT 字幕文件（存视频同目录 [日期]_视频名 文件夹）
-    │
-    ├─③ LLM 按句 ID 找内容点并初步打轴（受 token 预算与输出校验约束）
-    │
-    ├─④ 内容点合并 + 长度约束（目标时长软约束 / 硬上限硬约束）
-    │
-    ├─⑤ 静音点精修（ffmpeg silencedetect，边界干净不留杂音）
-    │
-    ▼
-   ✂️ 切片轴清单：精确起止 + 标题 + 理由（带时间戳举例）+ 评分 + 覆盖率
-    │
-    ├─ 人工复核微调 ──► 🎬 导出切片（快切 / 精切）
-    └─ 📄 CSV 导出 ──► 对照剪辑软件打轴
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+ffmpeg -version
+ffprobe -version
 ```
 
-## 本地验证状态
+在 Linux 或 macOS 上，虚拟环境的 Python 路径为 `./.venv/bin/python`。本地运行的实测记录以 Windows 为主，Windows 的独立 Whisper 程序和系统 OCR 见下文。在其他平台上，可以配置本机 OpenAI 兼容的 ASR 服务。
 
-- 默认严格本地模式。ASR 与内容分析的 HTTP 请求只允许回环地址（127.0.0.1、localhost 或 ::1），本机服务可设置为无认证。
-- Windows 真机使用合成素材跑通 GPU Whisper、llama.cpp 4B、中文 OCR 与 FFmpeg 导出，并用 Edge 验证了工作台的复核交互。另用一段真实录播样片验证了中文转写和本地分析。
-- 真实长录播的总耗时、内容召回以及 4B 与 9B 的质量差异仍待评估。早期验证证据见 [交接记录](docs/handoff/evidence/2026-11-03/)，集中验收方案见 [docs/handoff/](docs/handoff/)。
+### 2. 准备两个本机引擎
 
-## ✨ 功能特性
+#### 本地 ASR 引擎
 
-| 功能 | 说明 |
-|---|---|
-| **自动打轴** | 唯一核心功能：AI 从字幕中找出名场面/趣点/高光/爆点，给出精确起止时间与内容说明 |
-| **严格本地推理** | 只允许本机回环目标；禁止重定向、忽略系统代理、失败不回退云端 |
-| **本地无认证** | 本地服务默认**不发送 Authorization**，不会把云端密钥带给本机服务 |
-| **全局 GPU 串行** | Whisper 与文本模型跨任务分阶段独占显卡，避免 8GB 显存互相挤爆 |
-| **覆盖率与部分完成** | 转写/分析哪块失败、哪段时间没覆盖，页面直接显示，不伪装"完成" |
-| **SRT 字幕文件** | ASR 完成后自动生成：无表情、句读+情感标点（无句号），可直接插入剪辑软件 |
-| **批量处理** | 文件浏览器多选视频，一次创建多个任务；整批先校验再入库，失败不留半批任务 |
-| **重新打轴** | 复用转写结果（不再跑 ASR），可改目标时长；同一任务单飞，重复点击不会叠加执行 |
-| **人工复核** | 微调每个轴的起止时间与标题，导出以复核值为准；区间与视频时长强校验 |
-| **CSV / TSV 导出** | 轴清单导出；「复制全部」粘贴进 Excel / 共享表格自动成表（单元格已净化） |
-| **切片导出** | 无损快切（`-c copy`）或重编码精切；每次导出独立 job，并发不覆盖 |
-| **弹幕高峰标注** | 关联弹幕后每个轴标注**轴内**弹幕密度峰值时刻（🔥 可点击跳转视频） |
-| **本地环境诊断** | 设置页一键诊断：推理边界、模型服务生成探测、ffmpeg/whisper 路径、显存 |
+**语音转写（ASR）**负责生成带时间戳的全场字幕。Windows 默认调用独立的 Faster-Whisper-XXL，需要本机程序和匹配的 CTranslate2 模型目录。已有卡卡字幕助手的用户可以复用其中的转写程序和模型。安装位置因机器而异，请按实际路径填写。 [Faster-Whisper-XXL](https://github.com/Purfview/whisper-standalone-win) · [VideoCaptioner](https://github.com/WEIFENG2333/VideoCaptioner)
 
-## 🚀 新手教程（零基础）
+#### 本地文本模型
 
-> 适合第一次接触这类软件的 Windows 用户。
+**文本模型（LLM）**读取字幕并找出候选。可用 llama.cpp 或 Ollama 的本机 OpenAI 兼容服务。选用 llama.cpp 时，可在一个独立终端运行下面的命令，替换程序和 GGUF 路径为实际位置。案例中的服务地址为 `http://127.0.0.1:8080/v1`，模型名为 `local-llm`。Ollama 的本机地址通常为 `http://127.0.0.1:11434/v1`，模型名使用服务实际列出的名称。 [llama.cpp Server 文档](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) · [Ollama 兼容接口文档](https://docs.ollama.com/api/openai-compatibility)
 
-### 第 1 步：安装 Python
-
-1. 打开 <https://www.python.org/downloads/>，点黄色「Download Python」按钮下载
-2. 双击安装包，**务必勾选最底部的 `Add python.exe to PATH`**，然后一路 Install Now
-
-### 第 2 步：获取本软件
-
-从仓库解压到任意文件夹（如 `D:\live-clip-analyzer`）。
-
-### 第 3 步：安装依赖
-
-打开解压出来的文件夹，在地址栏输入 `cmd` 回车，然后：
-
-```bat
-pip install -r requirements.txt
+```powershell
+.\llama-server.exe -m "C:/Models/text-model.gguf" --host 127.0.0.1 --port 8080 --alias local-llm -c 8192
 ```
 
-### 第 4 步：安装 FFmpeg
+#### 填写本机配置
 
-- **方法一（推荐，Win10/11）**：`winget install ffmpeg`，装完后**重开黑窗口**
-- **方法二**：去 <https://ffmpeg.org/download.html> 下载 Windows 版，把 `bin` 加入系统 PATH
-
-### 第 5 步：接入本地模型（打轴必需，且必须在本机）
-
-本版本**只接受本机回环地址**，所以需要一个跑在本机的 OpenAI 兼容服务。以 Ollama 为例：
-
-```bat
-:: 一次性准备（准备阶段允许联网下载；运行阶段离线也能跑）
-winget install Ollama.Ollama
-ollama pull qwen3.5:4b-q4_K_M
-```
-
-> 8GB 显存（如 RTX 2060 SUPER）建议先试 4B 的 Q4_K_M；9B 需要更多显存或 CPU 分担。
-> 具体选哪个要以真实素材的比较结果为准。
-
-### 第 6 步：启动软件
-
-```bat
-python run.py
-```
-
-浏览器打开 **http://127.0.0.1:8000**。
-
-### 第 7 步：第一次配置（点右上角 ⚙️）
-
-1. 「接口地址 base_url」填 `http://127.0.0.1:11434/v1`
-2. 「API Key」**留空**；「认证方式 auth_mode」选 `none`（明确不发送密钥）
-3. 点「**测试连接**」→ 看到 ✅ 且提示"生成探测通过"才说明本地模型真的能跑
-4. 「文本模型」填 `qwen3.5:4b-q4_K_M`
-5. 点「保存」
-
-### 第 8 步：第一次打轴
-
-1. 首页输入录播文件完整路径（点 **📂** 浏览选择，可多选批量）
-2. 点「**开始打轴**」，左侧任务列表看进度
-3. 任务变「完成」/「部分完成」后点它查看结果
-
-### 常见问题（FAQ）
-
-| 现象 | 解决 |
-|---|---|
-| 提示 `python 不是内部或外部命令` | 重装 Python 并勾选 `Add python.exe to PATH`，装完**重开黑窗口** |
-| 启动报找不到 `ffmpeg` / `ffprobe` | 回到第 4 步安装 FFmpeg，重开黑窗口 |
-| 建任务直接报"配置校验未通过" | 设置页会列出具体字段；按提示改正后保存 |
-| 任务失败提示"严格本地模式禁止访问 …" | 你填的是云端地址。改成本机地址，或显式把「推理边界」改成 `allow_remote` |
-| 「测试连接」显示 🚫 被推理边界拦截 | 同上：严格本地只允许回环地址 |
-| 测试连接通了但打轴失败 | 用设置页「运行诊断」看模型名是否对得上、权重是否在本机 |
-| 任务显示「部分完成」 | 有音频块或分窗失败，看报告里的覆盖率提示；重试只补跑缺失部分 |
-| 字幕出现繁体字 | 默认自动转简体；想要词组级准确执行一次 `pip install zhconv` |
-| 没有独立显卡能用吗 | 能。把 `asr.local_device` 改成 `cpu`，只是更慢 |
-
-### 附录：启用本地转写（复用 VideoCaptioner 的引擎）
-
-1. 下载安装卡卡字幕助手：<https://github.com/WEIFENG2333/VideoCaptioner/releases>
-2. 打开卡卡字幕助手 → 设置 → Faster Whisper → 下载 **large-v2** 模型（保持默认位置，约 3GB）
-3. 回到本软件设置页：ASR 引擎选「**本地 faster-whisper（CUDA 加速）**」，保存
-4. 本地模型路径默认已自动填好；若安装位置不同请改成实际路径
-
-本地转写的高级参数在 `config.yaml` 的 `asr:` 段调整，文件内有中文注释。
-
-## 🚀 快速开始
-
-### 环境要求
-
-- Python 3.10+
-- FFmpeg（`ffmpeg` / `ffprobe` 已加入 PATH）
-- **本地** OpenAI 兼容文本模型服务（Ollama / llama.cpp server / 其他本机推理服务）
-- ASR 二选一：本地 faster-whisper（免费，可 CUDA）/ 本机 OpenAI 兼容 ASR API
-
-### 安装与运行
-
-```bat
-cd /d D:\GitRepository\live-clip-analyzer
-python -m venv venv
-venv\Scripts\activate
-pip install -r requirements.txt
-python run.py
-```
-
-### 跑回归测试
-
-```bat
-python -m unittest discover -s tests -t . -v
-```
-
-104 项用例覆盖：请求边界与认证语义、配置校验与预算核算、模型输出校验（块内句 ID / 原话证据）、
-覆盖率协议（含偏移起点）、长度约束与句子对齐、时间坐标、块级账本与身份失效、运行时生命周期
-（假运行时）、导出暂存与发布、弹幕峰值、复核合并、密钥不外发、Range 流式、
-重新打轴单飞与取消恢复、2026-11-03 审查 F01–F09 的反向断言、
-前端纯逻辑（需本机 `node`，没有则跳过并如实标注）。
-
-真实媒体用例（本机有 ffmpeg 才跑，否则跳过并如实标注）与真机冒烟：
-
-```bat
-python -X utf8 tests/manual/real_local_e2e.py
-```
-
-## ⚙️ 关键配置
+在仓库根目录新建 `config.local.yaml`。以下配置搭配外部启动的 llama.cpp 和 Windows 本地转写。
 
 ```yaml
-# config.yaml（真 key 请放 config.local.yaml，勿提交）
 inference:
-  mode: strict_local      # strict_local 只允许本机回环；allow_remote 仅用于调试
-  text_concurrency: 1     # 本地文本模型并发（8GB 单卡建议 1）
-  gpu_serial: true        # Whisper 与文本模型跨任务分阶段串行
-  runtime: external       # none / external / ollama / managed（模型驻留由谁管理）
+  mode: strict_local
+  runtime: external
 
 ai:
-  base_url: http://127.0.0.1:11434/v1   # 本机 OpenAI 兼容服务（Ollama 默认端口）
-  api_key: ""             # 本地服务一般留空
-  auth_mode: inherit      # inherit / none（不发送 Authorization）/ bearer（发送）
-  llm_model: qwen3.5:4b-q4_K_M
-  asr_model: ""           # asr.engine=api 才用
-  timeout: 300
-  concurrency: 2
-  num_ctx: 8192           # 本地模型上下文窗口（预算核算上限）
-  endpoints:              # 每个能力可单独指定地址/密钥/认证方式
-    llm: {base_url: "", api_key: "", auth_mode: ""}
-    vision: {base_url: "", api_key: "", auth_mode: ""}
-    asr: {base_url: "", api_key: "", auth_mode: ""}
-
-axle:
-  window_seconds: 600           # 分窗大小（秒）
-  overlap_seconds: 60           # 相邻窗重叠
-  target_min_seconds: 30        # 目标最短（软约束）
-  target_max_seconds: 900       # 目标最长（软约束：超过就拆）
-  hard_max_seconds: 3600        # 硬上限（硬约束：独立生效，不会被 target_max 抬高）
-  prompt_token_budget: 6000     # 单次提示词输入预算，超出按句子边界细分（不截断）
-  output_reserve_tokens: 1200   # 为模型输出预留
-  prompt_safety_margin: 200     # 安全余量（含在 num_ctx 核算里）
-  min_axle_seconds: 20
-  merge_gap_seconds: 30
-  max_axles: 100
-  silence_threshold_db: -35
-  silence_min_seconds: 0.4
+  llm_model: local-llm
+  endpoints:
+    llm:
+      base_url: http://127.0.0.1:8080/v1
+      auth_mode: none
 
 asr:
   engine: local
-  chunk_seconds: 1800
-  local_model_path: D:\AdobE\VideoCaptioner\AppData\models\faster-whisper-large-v2
-  local_whisper_bin: ""
-  local_device: cuda            # cuda / cpu
-  local_fallback_cpu: false     # 默认强制 CUDA，失败跳过该块并计入覆盖率
-  local_batched: true
-  local_beam_size: 5
-  local_hotwords: ""
-  simplified_chinese: true
-  subtitle_max_chars: 30
+  local_whisper_bin: 'C:/Tools/Faster-Whisper-XXL/faster-whisper-xxl.exe'
+  local_model_path: 'C:/Models/faster-whisper-large-v2'
+  local_device: cuda
+  local_compute_type: default
 ```
 
-**认证语义（重要）**
+- **在 CPU 上转写**可设置 `asr.local_device: cpu` 和 `asr.local_compute_type: int8`。默认 CUDA 自动配置会按空闲显存选择精度和批处理方式。需要 CUDA 失败后用 CPU 补转时，设置 `asr.local_fallback_cpu: true`。
+- **通过本机 ASR 服务转写**可设置 `asr.engine: api`，并填写 `ai.asr_model` 与 `ai.endpoints.asr.base_url`。服务须支持 `POST /v1/audio/transcriptions`。只返回全文的服务会给整块分配一个区间，字幕定位会更粗。
+- 仓库也提供 [模型下载工具](tools/fetch_models.py) 和 [Windows llama.cpp 运行时下载工具](tools/fetch_runtime.py)，供准备本地模型时使用。工具里的默认目录可以按机器环境调整。
 
-| auth_mode | 行为 |
-|---|---|
-| `none` | 明确不发送 `Authorization`，无论配了什么密钥 |
-| `bearer` | 发送密钥（端点密钥优先，其次全局） |
-| `inherit`（默认） | 端点有密钥就用；**严格本地 + 回环目标时不继承云端密钥**；否则用全局密钥 |
+### 3. 启动并检查
 
-环境变量：`LCA_BASE_URL` / `LCA_API_KEY` / `LCA_AUTH_MODE` / `LCA_LLM_MODEL` /
-`LCA_ASR_MODEL` / `LCA_LLM_BASE_URL` / `LCA_ASR_ENGINE` / `LCA_LOCAL_DEVICE` /
-`LCA_INFERENCE_MODE` / `LCA_TEXT_CONCURRENCY` 等（完整映射见 `app/config.py` 的 `ENV_OVERRIDES`）。
-
-## 🔌 HTTP API 一览
-
-| 方法 | 路径 | 说明 |
-|---|---|---|
-| POST | `/api/tasks` | 创建任务（先校验配置、文件类型与弹幕路径） |
-| POST | `/api/tasks/batch` | 批量创建（≤20，整批先校验再事务入库） |
-| GET | `/api/tasks` / `/api/tasks/{id}` | 任务列表 / 详情（含 `coverage`、`config_snapshot`、`stage`） |
-| DELETE | `/api/tasks/{id}?force=true` | 删除任务；运行中需 `force=true` |
-| GET | `/api/tasks/{id}/axles` | 打轴结果列表 |
-| PUT | `/api/tasks/{id}/axles/{axle_id}/review` | 复核（合并已有值后校验；轴不存在返回 404） |
-| POST | `/api/tasks/{id}/reaxle` | 重新打轴（单飞；并发第二个请求返回 409） |
-| GET | `/api/tasks/{id}/axles.csv` | 轴清单 CSV |
-| GET | `/api/tasks/{id}/subtitle` | SRT 字幕内容与路径 |
-| POST | `/api/tasks/{id}/subtitle/rebuild` | 用已有 ASR 缓存重建 SRT（不调用 LLM） |
-| POST | `/api/tasks/{id}/recover` | 恢复失败/部分任务：身份一致则复用转写，块账本只重算失效块 |
-| GET | `/api/tasks/{id}/video` | 视频预览（Range 分块流式） |
-| POST | `/api/tasks/{id}/export` | 导出切片（`axle_ids` 或 `clips`，`accurate` 显式 true/false） |
-| GET | `/api/tasks/{id}/exports` | 导出结果列表（含失败项与精确小数时间） |
-| GET | `/api/tasks/{id}/exports/{filename}` | 下载导出切片 |
-| GET/PUT | `/api/config` | 配置读写（密钥脱敏，写入前整体校验） |
-| POST | `/api/config/test-connection` | 连通测试；`deep=true` 时做真实生成 + JSON 探测 |
-| GET | `/api/status` | 诊断：推理边界 / 工具链 / 显存 / GPU 阶段 / 配置错误 |
-| POST | `/api/status/probe?kind=llm` | 本地模型能力探测（生成 + JSON + 模型身份 + 耗时） |
-| GET | `/api/files/ls?path=…` | 本地文件浏览 |
-| GET | `/api/files/drives` | 磁盘盘符列表 |
-| GET | `/api/files/sibling-danmaku?video_path=…` | 查找视频同目录同名弹幕 |
-| GET | `/api/files/media-info?path=…` | 读取视频时长等媒体信息 |
-
-## 🛡️ 隐私与安全
-
-- 密钥只存本机（`config.local.yaml` / 环境变量），不会打印、不会进 git
-- **严格本地模式下不会发生任何外发请求**：非回环目标在构造客户端时就被拒绝
-- 严格模式不读 `HTTP(S)_PROXY`、不跟随重定向，避免"本机地址"被代理/跳转带到云端
-- 连通测试只对**地址未变**的端点复用已存密钥，改地址不会把旧密钥发过去
-- 服务默认只绑定 `127.0.0.1`；改 `host` 为非回环地址必须显式设置
-  `server.allow_non_localhost: true`（无鉴权，暴露即高危，风险自担）
-
-## 📁 目录结构
-
-```
-live-clip-analyzer/
-├── app/
-│   ├── main.py                  # FastAPI 入口（启动自检：边界/工具链）
-│   ├── config.py                # 配置加载（四级优先级 + 整体校验 + 指纹）
-│   ├── database.py              # SQLite（tasks + axles，增量迁移）
-│   ├── models.py                # 数据访问（事务批量创建、原子状态跃迁）
-│   ├── api/                     # 任务 / 轴 / 导出 / 配置 / 文件浏览 / 诊断
-│   ├── services/
-│   │   ├── policy.py            # ★ 严格本地推理边界（地址 + 认证 + 传输约束）
-│   │   ├── ai_client.py         # ★ 推理出口（阻断重定向/代理，统一错误）
-│   │   ├── gpu_stage.py         # ★ 全局 GPU 阶段协调器
-│   │   ├── llm_schema.py        # ★ 句 ID / token 预算 / 模型输出校验
-│   │   ├── coverage.py          # ★ 覆盖率与部分失败
-│   │   ├── validation.py        # ★ 配置与请求参数校验
-│   │   ├── axle.py              # 自动打轴核心（找点 + 合并 + 静音精修）
-│   │   ├── asr.py               # 本机 ASR API + SRT 字幕生成
-│   │   ├── local_asr.py         # 本地 faster-whisper（缓存保留 / 覆盖率）
-│   │   ├── danmaku.py           # 弹幕流式解析 + 轴内峰值
-│   │   ├── ffmpeg_utils.py      # ffmpeg 封装（音频清单 / 编码判定）
-│   │   └── exporter.py          # 切片导出（唯一文件名 + 临时文件）
-│   ├── workers/                 # 后台任务流水线（含重新打轴单飞）
-│   └── web/                     # 前端（无构建步骤）
-├── tests/                       # 65 项回归（unittest + node vm）
-├── docs/adr/                    # 架构决策记录（0001~0008）
-├── data/                        # 任务产物（gitignore）
-└── config.yaml
+```powershell
+.\.venv\Scripts\python.exe run.py
 ```
 
-## 📚 项目文档
+打开 [本机工作台](http://127.0.0.1:8000/)。在右上角打开「设置」，对「文本模型」测试连接，并用「运行诊断」检查推理边界、FFmpeg、Whisper 路径和 GPU 状态。优先试一小段对话清楚、含已知看点的录播。
 
-- [`docs/adr/`](docs/adr/)：架构决策记录（0006 架构基准、0007 目标边界、0008 本轮实施）
-- [`CONTEXT.md`](CONTEXT.md)：领域术语表（轴 / 内容点 / 打轴 / 覆盖率等定义）
-- [`docs/handoff/DS-local-inference-handoff.md`](docs/handoff/DS-local-inference-handoff.md)：交接任务书与实施状态
+工作台的设置会写到 `config.local.yaml`。实际配置按**内置默认值 → `config.yaml` → `config.local.yaml` → `LCA_*` 环境变量**覆盖。文本模型和转写模型的专用接口地址优先于全局地址。若设置看起来已经保存但诊断显示了其他地址，检查 `LCA_LLM_BASE_URL`、`LCA_BASE_URL` 和文本模型专用配置。 [完整配置](config.yaml) · [环境变量映射](app/config.py)
 
-## ⚖️ 许可
+## 使用工作台
 
-本软件代码内容全部由 AI 生成，依据 **[MIT License](LICENSE)** 开源共享——
-任何人可自由使用、修改与分发（含商用），只需保留版权声明与许可文本。
+1. **导入录播。** 选择 MP4、FLV、MKV、MOV 等本机视频，单次最多提交 20 个。弹幕 XML 可手动指定，留空时会查找视频旁的同名 XML。弹幕时间偏移以秒为单位，用于对齐录播画面。源视频需要有音轨。
+2. **筛选候选。** 「切片候选」支持按类型、复核状态、时长和最低评分过滤，也可以按时间、评分或时长排序。搜索会匹配标题、内容说明、关键词、字幕原话和已经识别的画面文字。「全场字幕」可以搜索并跳转到对应时间。
+3. **预览和复核。** 点击候选时间或「预览片段」打开内嵌播放器。每条轴分开呈现梗概、剪辑看点、建议、字幕原话和可用的弹幕峰值。用「复核打轴」修改起止时间与标题。评分和说明由文本模型生成，字幕原话可以回到源视频核对。
+4. **识别画面文字。** 在 Windows 上点击候选里的「识别画面文字」。应用用系统 OCR 对当前轴内少量画面采样，去重后缓存结果。可点击识别时间跳转，改动起止时间后可重新识别。OCR 需要系统已安装识别语言，有简体中文语言包时优先使用。短暂闪过的文字可能落在取样点之间。
+5. **分享或导出。** 工作台提供包含梗概、看点、类型和关键词的 CSV 与可粘贴到表格的轴清单。导出视频时，快切直接复制音视频流，起点可能受关键帧影响。精切重编码为 H.264/AAC，起止更准确。导出使用已保存的复核值。
+
+已有任务可以用以下方式继续处理。
+
+- **恢复**用于失败或部分完成的任务。程序校验素材与配置，复用有效缓存。本地 Whisper 可补跑缺失的转写块，文本模型会复用分析账本中成功的块。
+- **重新打轴**复用已有转写，按当前分析配置重建轴。可调整目标时长，或启用精细模式缩短分析窗口。新结果会替换旧轴及其人工复核值。需要保留旧结果时，可以先导出轴清单。
+- **重建字幕**可调用字幕重建 API，使用已有转写缓存重新写出 SRT。
+
+## 数据如何处理
+
+```mermaid
+flowchart TD
+    A["本地录播"] --> B["FFmpeg 分块与时间清单"]
+    B --> C["ASR 全场转写"]
+    C --> D["SRT 字幕"]
+    C --> E["文本模型按字幕句子 ID 找候选"]
+    E --> F["校验原话 · 合并同一事件 · 静音精修"]
+    F --> G["切片报告与人工复核"]
+    I["可选弹幕 XML"] -.-> G
+    G --> J["Windows 按需识别画面文字"]
+    G --> H["CSV · 共享表格 · MP4"]
+```
+
+录播按源媒体时间分块，默认每块 30 分钟。本地 Whisper 使用 16 kHz 单声道 PCM，缓存约 **115 MB/小时**。ASR 接口模式使用 MP3。预览视频由独立队列准备，转写可先开始。文本分析默认每 10 分钟一窗、相邻窗重叠 1 分钟，超过 token 预算时继续拆分。模型按句子 ID 提议切点，程序回填真实字幕原话，再按事件、长度和静音调整边界。
+
+弹幕分析在候选生成后添加轴内峰值；画面 OCR 是复核阶段按需执行。完成状态与识别覆盖率会在报告页展示。一个窗口可以成功分析且没有合适候选。只完成部分块时，可查看报告里的未覆盖区间和诊断信息。
+
+| 产物 | 默认位置 |
+| --- | --- |
+| SQLite 任务与切片轴 | `data/app.db` |
+| 音频分块和时间清单 | `data/tasks/<任务 ID>/audio/chunks/` |
+| 转写与文本分析缓存 | `data/tasks/<任务 ID>/asr.json`、`llm_blocks.json` 等 |
+| 预览视频与切片成品 | `data/tasks/<任务 ID>/converted/`、`exports/` |
+| 全场 SRT 字幕 | 原视频旁的 `[生成日期]_视频名/视频名.srt` |
+
+## 本地推理与诊断
+
+默认的 `strict_local` 模式仅允许本机回环地址，推理 HTTP 请求忽略系统代理并拒绝重定向。失败后由本机报告错误。无认证的本机服务可以使用 `auth_mode: none`。工作台默认绑定 `127.0.0.1`，接口没有登录鉴权，部署时请保留回环绑定。
+
+GPU 阶段协调器默认让转写和文本推理跨任务串行，适合两种模型共用一张显卡。默认 `inference.runtime: external` 由用户启动文本服务。需要应用管理模型驻留时，已有 `ollama` 和 `managed` 运行方式，配置字段见 [运行时实现](app/services/local_runtime.py) 和 [架构决策](docs/adr/0008-strict-local-inference-implementation.md)。
+
+- **文本端点被拒绝**时，检查最终生效的 LLM 专用地址并改为本机回环，再运行连接诊断。
+- **有字幕但没有候选**时，先查看任务状态与覆盖率。分析可能成功但没有满足条件的片段，也可能因模型不可达、输出无效或分块失败停在分析阶段。
+- **视频暂时播不了**时，检查预览是否还在生成。需要转换的源视频要等后台转封装或重编码完成。
+- **本机配置和处理产物**保留在仓库忽略的 `config.local.yaml`、`data/` 等位置。字幕写在原视频旁，可单独用于剪辑。
+
+服务启动后可访问 [交互式 API 文档](http://127.0.0.1:8000/docs)。常用接口为：
+
+- `GET /api/status` 查看推理边界、工具链与 GPU 阶段。
+- `POST /api/status/probe?kind=llm` 探测已运行的文本模型能否生成并返回可解析 JSON。
+- `POST /api/tasks/{task_id}/axles/{axle_id}/ocr` 识别一条轴的画面文字。
+- `POST /api/tasks/{task_id}/subtitle/rebuild` 从已有转写重建 SRT。
+- `GET /api/tasks/{task_id}/axles.csv?editorial=true` 下载含说明字段的轴清单。
+
+## 开发与验证
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -t . -v
+```
+
+前端逻辑回归使用 Node.js，真实媒体用例需要 FFmpeg。模型相关自动化回归使用隔离的本机模拟服务。**当前 Windows 分支的 138 项自动化回归已通过**。
+
+真机已用合成高光跑通 GPU Whisper、llama.cpp 4B、Windows 中文 OCR 和 MP4 导出，并用 Edge 验证过筛选、内嵌预览、OCR 搜索、复核保存和窄屏布局。一段 65 秒的真实录播转写出 17 句，文本分析复测返回 0 条候选。真实长录播总耗时、候选召回率和 4B 与 9B 的质量差异仍待评估。
+
+一段 8 分钟合成 FLV 的音频准备基准中，旧两步 MP3 方案和当前单步 PCM 方案的三次运行中位数分别为 1.45 秒和 0.66 秒。计时覆盖音频准备阶段。
+
+- [版本记录](CHANGELOG.md)
+- [术语表](CONTEXT.md)
+- [架构决策](docs/adr/)
+- [历史交接与验收证据](docs/handoff/)
